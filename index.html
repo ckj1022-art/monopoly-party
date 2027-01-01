@@ -1,0 +1,961 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>大富翁小鎮・全班同樂會版</title>
+<meta name="claude:search" content="全班一起玩的 3D 分組大富翁：2 到 6 組在 30 格環狀棋盤上擲骰子前進，走到哪一格就玩那一格的挑戰，有搞笑問答、腦筋急轉彎、模仿動作照片、模仿表情照片、搞怪任務和全班 PK。可以用座號抽籤分組，由裁判按鈕給分，最後頒獎。適合教室大螢幕的派對桌遊。">
+<style>
+:root{--ink:#2b2340;--panel:rgba(255,255,255,.94);--muted:#6a6480;--accent:#ff7a2f;--shadow:0 6px 18px rgba(40,30,70,.18)}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:#ffe3f1;color:var(--ink);color-scheme:light;
+  font-family:"PingFang TC","Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif;-webkit-tap-highlight-color:transparent}
+canvas{display:block;touch-action:none}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;border:0;pointer-events:auto;touch-action:manipulation}
+button:focus-visible,input:focus-visible{outline:4px solid #2f72e0;outline-offset:2px}
+#top{position:fixed;inset:0 0 auto 0;padding:12px 14px 0;pointer-events:none;z-index:3}
+#teams{display:flex;gap:8px}
+.pl{flex:1;min-width:0;display:flex;align-items:center;gap:10px;text-align:left;background:var(--panel);border-radius:16px;padding:8px 12px;box-shadow:var(--shadow);border:4px solid transparent;transition:border-color .25s,transform .25s}
+.pl.active{border-color:var(--c);transform:translateY(4px) scale(1.02)}
+.pl .dot{width:34px;height:34px;border-radius:50%;background:var(--c);flex:none;display:grid;place-items:center;font-size:19px}
+.pl div{min-width:0}
+.pl .nm{font-size:15px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pl .mn{font-size:21px;font-weight:900;font-variant-numeric:tabular-nums;white-space:nowrap}
+.pl .pt{font-size:13px;color:var(--muted);font-weight:700;margin-left:6px}
+#row2{display:flex;align-items:flex-start;justify-content:flex-end;gap:10px;margin-top:14px}
+#tip{margin:0 auto;background:var(--panel);padding:10px 20px;border-radius:14px;font-size:clamp(16px,1.7vw,24px);font-weight:800;box-shadow:var(--shadow);transform:translateX(50px)}
+#tools{display:flex;flex-direction:column;gap:8px;width:108px}
+#hud-bot{position:fixed;left:0;right:0;bottom:0;display:flex;align-items:flex-end;justify-content:center;gap:14px;padding:0 14px 18px;pointer-events:none}
+#roll{background:var(--accent);color:#fff;font-size:clamp(20px,2vw,28px);font-weight:900;padding:18px 40px;border-radius:22px;box-shadow:0 6px 0 #c8521a,var(--shadow);transition:transform .1s,box-shadow .1s,opacity .2s}
+#roll:active{transform:translateY(4px);box-shadow:0 2px 0 #c8521a}
+#roll:disabled{opacity:.55;cursor:default}
+.side,#roll{white-space:nowrap}
+.side{background:var(--panel);font-size:14px;font-weight:800;padding:12px;border-radius:14px;box-shadow:var(--shadow);min-height:44px}
+#die{min-width:72px;height:72px;background:#fff;border-radius:16px;box-shadow:0 5px 0 #d8d2e6,var(--shadow);display:grid;place-items:center;font-size:42px;font-weight:900;font-variant-numeric:tabular-nums}
+#die.spin{animation:spin .3s linear infinite}#die.final{animation:diepop .45s cubic-bezier(.2,1.8,.4,1)}
+@keyframes diepop{from{transform:scale(1.6)}}@keyframes spin{50%{transform:rotate(12deg) scale(1.08)}}
+#fade{position:fixed;inset:0;background:#0b0726;opacity:0;pointer-events:none;transition:opacity .25s;z-index:4}#fade.on{opacity:1}
+html[data-scene="neon"] #tip,html[data-scene="neon"] .side,html[data-scene="neon"] .pl{background:rgba(36,20,80,.9);color:#fff}
+html[data-scene="neon"] .pl .pt{color:#c9bdf5}
+
+/* ---------- 題目面板：給教室大螢幕看的大字 ---------- */
+#qz{position:fixed;inset:0;z-index:30;display:flex;align-items:center;justify-content:center;padding:14px;opacity:0;visibility:hidden;transition:opacity .25s;background:rgba(30,20,60,.45)}
+#qz.open{opacity:1;visibility:visible}
+body.qz-on #hud-bot,body.qz-on #row2{visibility:hidden}
+body.qz-on #hud-bot button,body.qz-on #row2 button{pointer-events:none}
+.qz-card{background:#fff;border-radius:28px;width:min(1080px,100%);max-height:calc(100vh - 28px);max-height:calc(100dvh - 28px);overflow:auto;box-shadow:0 14px 40px rgba(20,10,50,.35)}
+.qz-card.in{animation:qzin .35s cubic-bezier(.2,1.6,.4,1)}
+@keyframes qzin{from{transform:scale(.75);opacity:0}}
+.band{padding:12px 22px;color:#fff;font-weight:900;font-size:clamp(20px,2.6vw,34px);display:flex;align-items:center;gap:12px;background:var(--qc);position:sticky;top:0;z-index:2}
+.band .redo{margin-left:auto;background:rgba(255,255,255,.95);color:var(--ink);border-radius:999px;padding:8px 16px;font-size:16px;font-weight:800;min-height:44px;white-space:nowrap}
+.bd{padding:18px 26px 24px;text-align:center}
+.who{display:inline-flex;align-items:center;gap:8px;font-size:clamp(16px,1.9vw,24px);font-weight:800;padding:4px 16px;border-radius:999px;background:color-mix(in srgb,var(--tc,#888) 18%,#fff)}
+.who i{width:16px;height:16px;border-radius:50%;background:var(--tc)}
+.q{font-size:clamp(23px,3.5vw,46px);font-weight:900;line-height:1.35;margin:12px 0 16px;text-wrap:balance}
+.how{font-size:clamp(17px,2.1vw,27px);font-weight:800;line-height:1.5;margin:8px 0 12px;text-wrap:balance}
+.opts{display:grid;gap:12px}
+.opts button{padding:clamp(12px,1.7vw,20px);border-radius:20px;font-size:clamp(19px,2.6vw,34px);font-weight:900;background:#f1edf8;box-shadow:0 5px 0 #d6cfe6;text-align:left;display:flex;gap:16px;align-items:center}
+.opts b{flex:none;width:1.6em;height:1.6em;border-radius:50%;display:grid;place-items:center;color:#fff;background:var(--qc);font-size:.9em}
+.opts .right{background:#d9f6df;box-shadow:0 5px 0 #2bb24c}.opts .wrong{background:#ffe0e0;box-shadow:0 5px 0 #e5443f;animation:shake .35s}
+@keyframes shake{25%{transform:translateX(-8px)}75%{transform:translateX(8px)}}
+.photos{display:flex;gap:16px;justify-content:center;align-items:flex-start}
+.photo{flex:0 1 auto;min-width:0}
+.photo img{display:block;height:min(44vh,440px);max-width:100%;aspect-ratio:1;object-fit:contain;border-radius:26px;background:color-mix(in srgb,var(--qc) 16%,#fff)}
+.photos.three .photo img{height:auto;width:min(28vw,32vh,290px)}
+.photo span{display:block;font-size:clamp(17px,2.2vw,30px);font-weight:900;margin-top:6px}
+@media(min-width:900px){.split{display:grid;grid-template-columns:auto minmax(0,1fr);gap:28px;align-items:center}.split .photo img{height:min(60vh,460px);max-width:42vw}.split .acts button{flex-basis:120px}.split .acts .pick{flex-basis:30%;font-size:22px}}
+.guess{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;max-width:min(820px,96vh);margin:0 auto}
+.guess button{background:color-mix(in srgb,var(--qc) 14%,#fff);border-radius:20px;padding:8px;position:relative}
+.guess img{display:block;width:100%;height:min(25vh,220px);object-fit:contain}
+.guess .right{box-shadow:0 0 0 7px #2bb24c}.guess .wrong{box-shadow:0 0 0 7px #e5443f}
+.timer{background:#fff4d6;border-radius:18px;padding:10px 24px;font-weight:900;font-size:clamp(18px,2.1vw,27px);margin:14px auto 0;display:block;min-height:52px;font-variant-numeric:tabular-nums}
+.timer.run{background:#ffc61a;font-size:clamp(34px,5vw,64px);line-height:1;min-width:2.4em}.timer.done{background:#e5443f;color:#fff}
+.acts{display:flex;gap:12px;margin-top:18px;flex-wrap:wrap}
+.acts button{flex:1 1 150px;padding:16px 10px 18px;border-radius:20px;font-size:clamp(18px,2.3vw,30px);font-weight:900;background:#f1edf8;box-shadow:0 5px 0 #d6cfe6}
+.acts .go{background:#1f8f3a;color:#fff;box-shadow:0 5px 0 #146427}.acts .hot{background:#ffc61a;box-shadow:0 5px 0 #cf9a00}
+.acts .pick{border:5px solid var(--c)}.acts .pick[aria-pressed=true]{background:var(--c);color:#fff}
+.acts button:active,.opts button:active{transform:translateY(3px)}
+.acts small{display:block;font-size:.65em;font-weight:800}
+.ans{font-size:clamp(26px,4vw,52px);font-weight:900;color:#c2410c;margin:6px 0;text-wrap:balance}
+.res{font-size:clamp(25px,3.6vw,46px);font-weight:900;margin:16px 0 0}
+.gift{font-size:clamp(64px,13vh,130px);line-height:1.1;animation:qzin .6s}
+.confetti{position:fixed;top:-20px;width:12px;height:18px;border-radius:3px;animation:fall linear forwards;z-index:40;pointer-events:none}
+@keyframes fall{to{transform:translateY(110vh) rotate(720deg)}}
+
+/* ---------- 開場分組、頒獎 ---------- */
+.setup{text-align:left}
+.setup fieldset{border:0;padding:0;margin:0 0 18px}
+.setup legend{font-weight:900;font-size:20px;padding:0;margin-bottom:8px}
+.seg{display:flex;gap:8px;flex-wrap:wrap}
+.seg button{min-width:58px;min-height:50px;padding:8px 16px;border-radius:14px;font-weight:900;font-size:19px;background:#f1edf8}
+.seg [aria-pressed=true]{background:var(--ink);color:#fff}
+.names{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;margin-top:12px}
+.names label{display:flex;gap:10px;align-items:center;flex-wrap:wrap;border-radius:16px;padding:10px 12px;background:color-mix(in srgb,var(--c) 20%,#fff)}
+.names label>span{font-size:26px}
+.setup input[type=text],.setup input[type=number]{border:2px solid #cfc7e0;border-radius:12px;padding:8px 10px;font-size:18px;font-weight:800;background:#fff;min-width:0}
+.names input{flex:1;width:60px}
+.seats{flex-basis:100%;font-size:17px;font-weight:800;line-height:1.5}
+.line{display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-weight:700;font-size:17px}
+.line button{background:#ffc61a;border-radius:14px;padding:10px 18px;font-weight:900;min-height:48px}
+.check{display:flex;gap:10px;align-items:center;font-weight:700;font-size:17px}.check input{width:24px;height:24px}
+.rank{display:grid;gap:10px;margin:14px 0}
+.rank div{display:flex;align-items:center;gap:14px;padding:12px 18px;border-radius:18px;background:color-mix(in srgb,var(--c) 22%,#fff);font-weight:900;font-size:clamp(18px,2.3vw,30px);text-align:left}
+.rank .t{flex:1;min-width:0}.rank small{display:block;font-size:.65em;color:#5b5570}
+.rules{text-align:left;font-size:clamp(17px,1.9vw,23px);line-height:1.65;font-weight:700;padding-left:1.4em}
+@media(max-width:700px){
+  #teams{display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));gap:6px}
+  .pl{padding:5px 8px;gap:6px;border-radius:12px}.pl .dot{width:24px;height:24px;font-size:13px}.pl .nm{font-size:13px}.pl .mn{font-size:16px}.pl .pt{display:none}
+  #tip{transform:none;font-size:15px;padding:8px 12px}#hud-bot{gap:8px;padding:0 8px 14px}#roll{padding:16px 20px}#die{min-width:58px;height:58px;font-size:32px}
+  .side{padding:10px 8px;font-size:13px}#tools{width:92px}.bd{padding:14px 14px 18px}.band{padding:10px 14px}.photos{gap:8px}
+}
+html.lite *{animation-duration:.01s!important;transition-duration:.01s!important}
+</style>
+</head>
+<body>
+<div id="top">
+  <div id="teams"></div>
+  <div id="row2"><div id="tip" role="status"></div>
+    <div id="tools"><button id="theme" class="side"></button><button id="lite" class="side"></button><button id="rules" class="side">📖 玩法</button></div></div>
+</div>
+<div id="fade"></div>
+<div id="hud-bot">
+  <button class="side" id="view">視角：正面</button>
+  <div id="die">🎲</div>
+  <button id="roll">擲骰子</button>
+  <button class="side" id="award">🏆 頒獎</button>
+</div>
+<div id="qz"><div class="qz-card" id="qzc" role="dialog" aria-label="挑戰"></div></div>
+
+<script src="party-cards.js"></script>
+<script src="photos.js"></script>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
+<script type="module">
+import * as THREE from 'three';
+
+/* ---------- renderer / scene ---------- */
+const renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.setSize(innerWidth,innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.NoToneMapping;
+document.body.prepend(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color('#a9dcf7');
+scene.fog = new THREE.Fog('#bfe6f7', 38, 95);
+const camera = new THREE.PerspectiveCamera(55, innerWidth/innerHeight, .1, 300);
+
+scene.add(new THREE.HemisphereLight('#eaf6ff','#7a9a4a',1.35));
+const sun = new THREE.DirectionalLight('#fff3dc',1.9);
+sun.position.set(18,30,12);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048,2048);
+Object.assign(sun.shadow.camera,{left:-42,right:42,top:42,bottom:-42,near:1,far:90});
+sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.03;
+scene.add(sun);
+
+const M = (c,o={}) => new THREE.MeshStandardMaterial({color:c,roughness:.85,flatShading:true,...o});
+const shade = m => { m.castShadow = m.receiveShadow = true; return m; };
+const rnd = (a,b) => a + Math.random()*(b-a);
+
+/* ---------- board path ---------- */
+const N = 30, W = 3.8;
+const pts = [];
+for(let k=0;k<18;k++){
+  const a = k/18*Math.PI*2;
+  const r = 15 + 3.2*Math.sin(2*a+.6) + 1.4*Math.cos(3*a);
+  pts.push(new THREE.Vector3(Math.cos(a)*r, 0, Math.sin(a)*r*.82));
+}
+const curve = new THREE.CatmullRomCurve3(pts, true, 'centripetal');
+const LEN = curve.getLength();
+const UP = new THREE.Vector3(0,1,0);
+const at = u => curve.getPointAt(((u%1)+1)%1);
+const tan = u => curve.getTangentAt(((u%1)+1)%1);
+const side = u => new THREE.Vector3().crossVectors(tan(u), UP).normalize(); // points right of travel
+// which side is "outside" the loop
+const outSign = u => side(u).dot(at(u)) > 0 ? 1 : -1;
+
+// slab that follows the curve between u0..u1, lateral offsets a..b, top y, thickness h
+function slab(u0,u1,a,b,y,h,mat,segs){
+  segs = segs || Math.max(2, Math.ceil((u1-u0)*LEN/0.4));
+  const P=[], idx=[];
+  for(let i=0;i<=segs;i++){
+    const u = u0+(u1-u0)*i/segs, p=at(u), s=side(u);
+    const A=p.clone().addScaledVector(s,a), B=p.clone().addScaledVector(s,b);
+    P.push(A.x,y,A.z, B.x,y,B.z, A.x,y-h,A.z, B.x,y-h,B.z);
+  }
+  for(let i=0;i<segs;i++){
+    const o=i*4, n=o+4;
+    idx.push(o,o+1,n, o+1,n+1,n);           // top
+    idx.push(o,n,o+2, n,n+2,o+2);           // a side
+    idx.push(o+1,o+3,n+1, o+3,n+3,n+1);     // b side
+  }
+  const l=segs*4;
+  idx.push(0,2,1, 1,2,3, l,l+1,l+2, l+1,l+3,l+2); // caps
+  let g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(P,3));
+  g.setIndex(idx); g = g.toNonIndexed(); g.computeVertexNormals();
+  return shade(new THREE.Mesh(g,mat));
+}
+
+/* ---------- tile data: 30 numbered tiles ---------- */
+const CAT = {
+  quiz:   {c:'#f2842c', name:'搞笑問答',   icon:'😂'},
+  riddle: {c:'#8452e0', name:'腦筋急轉彎', icon:'🧠'},
+  pose:   {c:'#2f72e0', name:'跟我做動作', icon:'🕺'},
+  face:   {c:'#ef5da8', name:'表情模仿秀', icon:'😜'},
+  mission:{c:'#2fae4e', name:'搞怪任務',   icon:'🎤'},
+  all:    {c:'#e5443f', name:'全班一起來', icon:'🎉'},
+  fate:   {c:'#16a79f', name:'驚喜禮物',   icon:'🎁'},
+  goal:   {c:'#ffffff', name:'終點・起點', icon:'🏁'},
+};
+// tile number k+1 sits at index k; tile 30 is the finish line, right before tile 1
+const LAYOUT = ['quiz','pose','riddle','face','mission','quiz','fate','face','pose','riddle',
+                'all','quiz','face','pose','mission','riddle','quiz','fate','pose','face',
+                'quiz','riddle','all','quiz','face','mission','pose','riddle','quiz','goal'];
+const tiles = LAYOUT.map((cat,i)=>({i, no:i+1, cat, type:cat==='goal'?'start':'quiz', c:CAT[cat].c}));
+const LAP_BONUS = 30;
+
+/* ---------- icon textures ---------- */
+function iconTex(t){
+  const s=256, cv=document.createElement('canvas'); cv.width=cv.height=s;
+  const g=cv.getContext('2d'); g.translate(s/2,s/2);
+  const goal = t.cat==='goal';
+  const ink = goal ? '#ff6a2a' : '#ffffff';
+  g.shadowColor='rgba(0,0,0,.2)'; g.shadowOffsetY=5;
+  // white disc with the category emoji
+  g.fillStyle=ink; g.beginPath(); g.arc(0,-40,58,0,Math.PI*2); g.fill();
+  g.shadowColor='transparent';
+  g.font='68px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif'; g.textAlign='center'; g.textBaseline='middle';
+  g.fillText(CAT[t.cat].icon,0,-36);
+  // big tile number
+  g.font='900 92px "Noto Sans TC","PingFang TC",system-ui,sans-serif';
+  g.lineWidth=14; g.lineJoin='round'; g.strokeStyle= goal ? '#ffffff' : 'rgba(0,0,0,.25)';
+  g.strokeText(String(t.no),0,70); g.fillStyle=ink; g.fillText(String(t.no),0,70);
+  const tx=new THREE.CanvasTexture(cv); tx.colorSpace=THREE.SRGBColorSpace; tx.anisotropy=8; return tx;
+}
+
+/* ---------- build road ---------- */
+const board = new THREE.Group(); scene.add(board);
+board.add(slab(0,1,-W/2-.08,W/2+.08,.12,.2,M('#fbfaf6',{flatShading:false}),600));     // white grout under tiles
+const gapU = .09/LEN;
+tiles.forEach(t=>{
+  const u0=t.i/N, u1=(t.i+1)/N;
+  const mat = M(t.c,{flatShading:false, roughness:.7});
+  const m = slab(u0+gapU,u1-gapU,-W/2+.08,W/2-.08,.2,.12,mat,24);
+  board.add(m); t.mesh=m; m.userData.baseY=0;
+  if(t.type==='start'){ // checker stripe for the start line
+    const cm=M('#ff6a2a',{flatShading:false});
+    for(let k=0;k<6;k++){ const a=-W/2+.08+k*(W-.16)/6; if(k%2===0) board.add(slab(u1-gapU-.32/LEN,u1-gapU,a,a+(W-.16)/6,.205,.01,cm,2)); }
+  }
+  const uc=(u0+u1)/2, p=at(uc), d=tan(uc);
+  const ic=new THREE.Mesh(new THREE.PlaneGeometry(2.3,2.3), new THREE.MeshBasicMaterial({map:iconTex(t),transparent:true,depthWrite:false}));
+  ic.rotation.order='YXZ'; ic.rotation.y=Math.atan2(-d.x,-d.z)+Math.PI; ic.rotation.x=-Math.PI/2; // numbers face the default front camera
+  ic.position.set(p.x,.212,p.z); board.add(ic); t.icon=ic;
+});
+// curb stones on both edges
+const curbA=M('#f1efe8'), curbB=M('#dcd9cf');
+const nStone = Math.round(LEN/1.15);
+for(let k=0;k<nStone;k++){
+  const u0=k/nStone+.06/LEN, u1=(k+1)/nStone-.06/LEN, mat=k%2?curbA:curbB;
+  board.add(slab(u0,u1,W/2+.1,W/2+.75,.3,.32,mat,4));
+  board.add(slab(u0,u1,-W/2-.75,-W/2-.1,.3,.32,mat,4));
+}
+
+/* ---------- ground ---------- */
+{
+  const g=new THREE.CircleGeometry(120,90); g.rotateX(-Math.PI/2);
+  const col=[], c=new THREE.Color(), pos=g.attributes.position;
+  for(let i=0;i<pos.count;i++){ c.set('#86c95a').offsetHSL(rnd(-.015,.015),0,rnd(-.04,.03)); col.push(c.r,c.g,c.b); }
+  g.setAttribute('color',new THREE.Float32BufferAttribute(col,3));
+  const gr=new THREE.Mesh(g,new THREE.MeshStandardMaterial({vertexColors:true,roughness:1})); gr.receiveShadow=true; scene.add(gr);
+}
+// how far a point is from the road centre line
+const roadSamples=[]; for(let i=0;i<400;i++) roadSamples.push(at(i/400));
+const roadDist = (x,z)=>{ let m=1e9; for(const p of roadSamples){ const d=(p.x-x)**2+(p.z-z)**2; if(d<m)m=d; } return Math.sqrt(m); };
+const occupied=[]; const free=(x,z,r)=>occupied.every(o=>Math.hypot(o[0]-x,o[1]-z)>o[2]+r);
+const claim=(x,z,r)=>occupied.push([x,z,r]);
+
+/* grass tufts */
+{
+  const tuft=new THREE.ConeGeometry(.08,.5,3); tuft.translate(0,.25,0);
+  const im=new THREE.InstancedMesh(tuft,M('#5fae3c'),1400); const o=new THREE.Object3D(); let n=0;
+  while(n<1400){
+    const x=rnd(-60,60), z=rnd(-60,60); if(roadDist(x,z)<W/2+1.1) continue;
+    for(let j=0;j<3&&n<1400;j++){ o.position.set(x+rnd(-.15,.15),0,z+rnd(-.15,.15)); o.rotation.set(rnd(-.3,.3),rnd(0,6),rnd(-.3,.3)); o.scale.setScalar(rnd(.6,1.3)); o.updateMatrix(); im.setMatrixAt(n++,o.matrix); }
+  }
+  scene.add(im);
+}
+/* stepping stones near road */
+{
+  const st=M('#bdbab2');
+  for(let k=0;k<60;k++){
+    const u=rnd(0,1), s=side(u), p=at(u), off=(Math.random()<.5?-1:1)*rnd(W/2+1.2,W/2+2.2);
+    const m=shade(new THREE.Mesh(new THREE.CylinderGeometry(rnd(.3,.5),rnd(.35,.55),.08,7),st));
+    m.position.set(p.x+s.x*off,.04,p.z+s.z*off); m.rotation.y=rnd(0,6); scene.add(m);
+  }
+}
+
+/* ---------- decor: houses, trees, hedges, windmill ---------- */
+const ROOFS=['#e0613f','#3e6fd8','#8b5bd6','#d84b6a','#2f9f8f','#e39b2d'];
+const WALLS=['#fff6e6','#ffe9d1','#f3f0ff','#e9f7ef','#fff1f1'];
+function cottage(scale=1, roofC=ROOFS[0], wallC=WALLS[0]){
+  const h=new THREE.Group();
+  const w=rnd(2.2,3), d=rnd(2,2.6), ht=rnd(1.6,2.2);
+  const base=shade(new THREE.Mesh(new THREE.BoxGeometry(w+.2,.4,d+.2),M('#a7a198'))); base.position.y=.2; h.add(base);
+  const body=shade(new THREE.Mesh(new THREE.BoxGeometry(w,ht,d),M(wallC))); body.position.y=.4+ht/2; h.add(body);
+  // corner beams
+  for(const sx of [-1,1]) for(const sz of [-1,1]){
+    const b=shade(new THREE.Mesh(new THREE.BoxGeometry(.14,ht,.14),M('#7b5238'))); b.position.set(sx*w/2,.4+ht/2,sz*d/2); h.add(b);
+  }
+  const roof=shade(new THREE.Mesh(new THREE.ConeGeometry(Math.max(w,d)*.82,1.5,4),M(roofC))); roof.rotation.y=Math.PI/4;
+  roof.scale.set(w/Math.max(w,d),1,d/Math.max(w,d)); roof.position.y=.4+ht+.75; h.add(roof);
+  const ch=shade(new THREE.Mesh(new THREE.BoxGeometry(.35,1,.35),M('#b5603f'))); ch.position.set(w*.25,.4+ht+.8,-d*.15); h.add(ch);
+  const door=new THREE.Mesh(new THREE.BoxGeometry(.6,1,.06),M('#6b4430')); door.position.set(0,.9,d/2+.02); h.add(door);
+  for(const x of [-w*.3,w*.3]){ const wi=new THREE.Mesh(new THREE.BoxGeometry(.5,.5,.06),M('#7fc4ef',{roughness:.3})); wi.position.set(x,.4+ht*.6,d/2+.02); h.add(wi);
+    const fr=new THREE.Mesh(new THREE.BoxGeometry(.62,.08,.1),M('#ffffff')); fr.position.set(x,.4+ht*.6-.29,d/2+.04); h.add(fr); }
+  h.scale.setScalar(scale); return h;
+}
+function tree(s=1){
+  const t=new THREE.Group();
+  const tr=shade(new THREE.Mesh(new THREE.CylinderGeometry(.14,.2,1,6),M('#8a5a34'))); tr.position.y=.5; t.add(tr);
+  const cols=['#3f9a3a','#4fae44','#2f8a3c','#68b844'];
+  const c1=shade(new THREE.Mesh(new THREE.IcosahedronGeometry(.85,0),M(cols[Math.floor(rnd(0,4))]))); c1.position.y=1.5; t.add(c1);
+  const c2=shade(new THREE.Mesh(new THREE.IcosahedronGeometry(.6,0),M(cols[Math.floor(rnd(0,4))]))); c2.position.set(.3,2.1,.1); t.add(c2);
+  t.scale.setScalar(s); t.rotation.y=rnd(0,6); return t;
+}
+function pine(s=1){
+  const t=new THREE.Group();
+  const tr=shade(new THREE.Mesh(new THREE.CylinderGeometry(.12,.16,.6,6),M('#8a5a34'))); tr.position.y=.3; t.add(tr);
+  for(let k=0;k<3;k++){ const c=shade(new THREE.Mesh(new THREE.ConeGeometry(.9-k*.22,1,7),M('#2e7d4a'))); c.position.y=.9+k*.55; t.add(c); }
+  t.scale.setScalar(s); return t;
+}
+const decor=[]; // trees/houses that get hidden when they block the camera
+function placeRandom(make, r, minRoad, tries, rMin, rMax){
+  for(let k=0;k<tries;k++){
+    const a=rnd(0,Math.PI*2), rr=rnd(rMin,rMax), x=Math.cos(a)*rr, z=Math.sin(a)*rr*.85;
+    if(roadDist(x,z)<minRoad || !free(x,z,r)) continue;
+    const o=make(x,z); o.position.set(x,0,z); scene.add(o); claim(x,z,r); decor.push(o); return o;
+  }
+}
+// cottages facing the road
+for(let k=0;k<22;k++) placeRandom((x,z)=>{ const h=cottage(rnd(.9,1.15),ROOFS[k%ROOFS.length],WALLS[k%WALLS.length]);
+  let best=null,bd=1e9; for(const p of roadSamples){ const d=(p.x-x)**2+(p.z-z)**2; if(d<bd){bd=d;best=p;} }
+  h.rotation.y=Math.atan2(best.x-x,best.z-z); return h; },2.2,W/2+3.2,60,6,34);
+// windmill in the middle
+const windmill=new THREE.Group(); let blades;
+{
+  const tw=shade(new THREE.Mesh(new THREE.CylinderGeometry(1,1.5,5,8),M('#fff4e2'))); tw.position.y=2.5; windmill.add(tw);
+  const cap=shade(new THREE.Mesh(new THREE.ConeGeometry(1.35,1.4,8),M('#3e6fd8'))); cap.position.y=5.7; windmill.add(cap);
+  blades=new THREE.Group(); blades.position.set(0,5,1.3);
+  for(let k=0;k<4;k++){ const b=shade(new THREE.Mesh(new THREE.BoxGeometry(.5,3,.08),M('#f7f2e8'))); b.position.y=1.6; const arm=new THREE.Group(); arm.rotation.z=k*Math.PI/2; arm.add(b); blades.add(arm); }
+  const hub=new THREE.Mesh(new THREE.CylinderGeometry(.25,.25,.3,8),M('#7b5238')); hub.rotation.x=Math.PI/2; blades.add(hub);
+  windmill.add(blades);
+  const c=at(0).clone().multiplyScalar(0); windmill.position.set(c.x+1,0,c.z-1); windmill.rotation.y=.4; scene.add(windmill); claim(windmill.position.x,windmill.position.z,4);
+}
+// pond
+{
+  const pond=new THREE.Mesh(new THREE.CircleGeometry(2.6,20),M('#5fc2e8',{roughness:.2,flatShading:false})); pond.rotation.x=-Math.PI/2; pond.scale.set(1.3,1,1);
+  pond.position.set(-4.5,.03,3); scene.add(pond); claim(-4.5,3,3.6);
+  const rim=new THREE.Mesh(new THREE.RingGeometry(2.6,2.95,20),M('#c9c4b8')); rim.rotation.x=-Math.PI/2; rim.scale.set(1.3,1,1); rim.position.set(-4.5,.04,3); scene.add(rim);
+}
+for(let k=0;k<70;k++) placeRandom(()=>Math.random()<.6?tree(rnd(.9,1.4)):pine(rnd(.9,1.5)),1,W/2+2,40,3,48);
+// hedges along parts of the road (both sides), like garden borders
+{
+  const hm=M('#3f8f3a');
+  for(let k=0;k<N;k++){
+    if(k%3!==1) continue;
+    const sg=-outSign((k+.5)/N);
+    for(let j=0;j<3;j++){
+      const u=(k+.2+j*.3)/N, p=at(u), s=side(u), off=sg*(W/2+1.6);
+      const x=p.x+s.x*off, z=p.z+s.z*off; if(!free(x,z,.5)) continue;
+      const b=shade(new THREE.Mesh(new THREE.BoxGeometry(1.1,.8,.8),hm)); b.position.set(x,.4,z);
+      const d=tan(u); b.rotation.y=Math.atan2(d.x,d.z)+Math.PI/2; scene.add(b);
+    }
+  }
+}
+// distant hills
+for(let k=0;k<14;k++){
+  const a=k/14*Math.PI*2+rnd(-.1,.1), r=rnd(62,75);
+  const h=new THREE.Mesh(new THREE.IcosahedronGeometry(rnd(9,16),1),M(['#6fb24e','#5ea545','#7fbf5c'][k%3]));
+  h.scale.y=rnd(.35,.6); h.position.set(Math.cos(a)*r,-2,Math.sin(a)*r); scene.add(h);
+}
+// clouds
+const clouds=[];
+for(let k=0;k<0;k++){
+  const c=new THREE.Group(); const cm=M('#ffffff',{roughness:1});
+  for(let j=0;j<4;j++){ const s=new THREE.Mesh(new THREE.IcosahedronGeometry(rnd(1.2,2.2),0),cm); s.position.set(j*1.6-2.4,rnd(-.3,.4),rnd(-.6,.6)); c.add(s); }
+  c.position.set(rnd(-60,60),rnd(18,26),rnd(-60,60)); scene.add(c); clouds.push(c);
+}
+
+/* ---------- player tokens (original design) ---------- */
+function makeToken(color, kind){
+  const g=new THREE.Group(), body=new THREE.Group(); g.add(body);
+  const base=shade(new THREE.Mesh(new THREE.CylinderGeometry(.55,.62,.18,24),M('#ffffff',{flatShading:false}))); base.position.y=.09; body.add(base);
+  const torso=shade(new THREE.Mesh(new THREE.CapsuleGeometry(.4,.45,6,16),M(color,{flatShading:false,roughness:.55}))); torso.position.y=.75; body.add(torso);
+  const head=shade(new THREE.Mesh(new THREE.SphereGeometry(.48,24,18),M('#fff2e0',{flatShading:false,roughness:.6}))); head.position.y=1.55; body.add(head);
+  const eyeM=M('#2b2340',{flatShading:false});
+  for(const x of [-.16,.16]){ const e=new THREE.Mesh(new THREE.SphereGeometry(.07,12,10),eyeM); e.position.set(x,1.6,.42); e.scale.z=.6; body.add(e); }
+  const blushM=M('#ff9aa8',{flatShading:false});
+  for(const x of [-.27,.27]){ const b=new THREE.Mesh(new THREE.SphereGeometry(.07,10,8),blushM); b.position.set(x,1.47,.4); b.scale.set(1.3,.7,.5); body.add(b); }
+  if(kind==='sprout'){
+    const st=new THREE.Mesh(new THREE.CylinderGeometry(.035,.035,.35,6),M('#3a9a3a')); st.position.y=2.12; body.add(st);
+    for(const s of [-1,1]){ const lf=shade(new THREE.Mesh(new THREE.SphereGeometry(.18,10,8),M('#55c25a',{flatShading:false}))); lf.scale.set(1.4,.35,.8); lf.position.set(s*.2,2.3,0); lf.rotation.z=s*.4; body.add(lf); }
+  } else if(kind==='cat'){
+    for(const s of [-1,1]){ const e=shade(new THREE.Mesh(new THREE.ConeGeometry(.2,.38,4),M(color,{flatShading:false}))); e.position.set(s*.28,2.03,0); e.rotation.z=-s*.3; body.add(e); }
+  } else if(kind==='bunny'){
+    for(const s of [-1,1]){ const e=shade(new THREE.Mesh(new THREE.CapsuleGeometry(.11,.5,4,10),M(color,{flatShading:false}))); e.position.set(s*.19,2.3,0); e.rotation.z=-s*.15; body.add(e); }
+  } else if(kind==='crown'){
+    const gold=M('#ffc61a',{flatShading:false,roughness:.35}), r=shade(new THREE.Mesh(new THREE.CylinderGeometry(.34,.32,.2,16),gold)); r.position.y=2.02; body.add(r);
+    for(let k=0;k<6;k++){ const a=k/6*Math.PI*2, c=new THREE.Mesh(new THREE.ConeGeometry(.1,.26,6),gold); c.position.set(Math.cos(a)*.28,2.22,Math.sin(a)*.28); body.add(c); }
+  } else if(kind==='alien'){
+    for(const s of [-1,1]){ const w=new THREE.Mesh(new THREE.CylinderGeometry(.03,.03,.45,6),M(color)); w.position.set(s*.2,2.15,0); w.rotation.z=-s*.35; body.add(w); const b=shade(new THREE.Mesh(new THREE.SphereGeometry(.12,10,8),M('#ffe066',{flatShading:false}))); b.position.set(s*.29,2.4,0); body.add(b); }
+  } else {
+    const hat=shade(new THREE.Mesh(new THREE.ConeGeometry(.3,.6,16),M('#ffd23f',{flatShading:false}))); hat.position.set(.05,2.18,0); hat.rotation.z=-.15; body.add(hat);
+    const pom=new THREE.Mesh(new THREE.SphereGeometry(.09,10,8),M('#ffffff')); pom.position.set(.1,2.5,0); body.add(pom);
+    for(let k=0;k<6;k++){ const d=new THREE.Mesh(new THREE.SphereGeometry(.045,8,6),M(['#ff5f8f','#3e6fd8','#2fae4e'][k%3])); const a=k/6*Math.PI*2; d.position.set(.05+Math.cos(a)*.22,2.0,Math.sin(a)*.22); body.add(d); }
+  }
+  // little arms
+  for(const s of [-1,1]){ const a=shade(new THREE.Mesh(new THREE.CapsuleGeometry(.1,.25,4,8),M(color,{flatShading:false}))); a.position.set(s*.48,.85,0); a.rotation.z=s*.5; body.add(a); }
+  body.scale.setScalar(.78); g.userData.body=body; scene.add(g); return g;
+}
+// six tokens are built once; a game uses the first 2 to 6 of them
+const TEAMS=[
+  {name:'小芽隊',icon:'🌱',color:'#3fbf6f',kind:'sprout'},
+  {name:'派對隊',icon:'🥳',color:'#ff5f8f',kind:'hat'},
+  {name:'貓咪隊',icon:'🐱',color:'#3e8bff',kind:'cat'},
+  {name:'兔兔隊',icon:'🐰',color:'#f59a14',kind:'bunny'},
+  {name:'國王隊',icon:'👑',color:'#9a5be8',kind:'crown'},
+  {name:'外星隊',icon:'👽',color:'#12a89f',kind:'alien'},
+].map((t,i)=>({...t, lane:[-1.1,0,1.1][i%3], off:i<3?.62:-.62, tok:makeToken(t.color,t.kind)}));
+let players=TEAMS.slice(0,4).map(t=>({...t,score:0,laps:0,pos:30,seats:[]}));
+function placeToken(p,u,lift=0){
+  u+=p.off/LEN;
+  const c=at(u), s=side(u), d=tan(u);
+  p.tok.position.set(c.x+s.x*p.lane, .21+lift, c.z+s.z*p.lane);
+  p.tok.rotation.y=Math.atan2(d.x,d.z);
+}
+const uOf=no=>(no-1+.5)/N;   // tile number 1..30 -> position on the loop
+function showTokens(){ TEAMS.forEach((t,i)=>t.tok.visible=i<players.length); players.forEach(p=>placeToken(p,uOf(p.pos))); }
+showTokens();
+
+/* ---------- camera ---------- */
+const VIEWS=['正面','背後','俯瞰']; let view=0, turn=0, lite=false; const isOver=()=>view===2;
+const camPos=new THREE.Vector3(), camLook=new THREE.Vector3(), wantPos=new THREE.Vector3(), wantLook=new THREE.Vector3();
+let followU=uOf(30);
+function computeCam(){
+  const portrait = innerHeight>innerWidth;
+  if(view===2){ wantPos.set(0,portrait?72:48,portrait?40:32); wantLook.set(0,0,2); return; }
+  const c=at(followU), d=tan(followU);
+  if(view===0){ // front: camera ahead of the token, looking back at its face
+    wantPos.copy(c).addScaledVector(d,portrait?10:7); wantPos.y=portrait?4.6:3.2;
+    wantLook.copy(c).addScaledVector(d,-2.5); wantLook.y=.9; return; }
+  const back = portrait?10.5:8.5, up = portrait?5.6:4.8;
+  wantPos.copy(c).addScaledVector(d,-back); wantPos.y=up;
+  wantLook.copy(c).addScaledVector(d,8); wantLook.y=0;
+}
+computeCam(); camPos.copy(wantPos); camLook.copy(wantLook);
+/* ---------- helpers ---------- */
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const tip=s=>{ $('#tip').textContent=s; };
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+const shuffle=a=>{ a=[...a]; for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a; };
+const pickOne=a=>a[Math.floor(Math.random()*a.length)];
+const tween=(ms,fn)=>new Promise(res=>{ const t0=performance.now(); const step=now=>{ const k=Math.min(1,Math.max(0,(now-t0)/ms)); fn(k); k<1?requestAnimationFrame(step):res(); }; requestAnimationFrame(step); });
+function refreshHUD(){
+  $('#teams').innerHTML=players.map((p,i)=>`<button class="pl${i===turn?' active':''}" data-i="${i}" style="--c:${p.color}" title="調整分數"><span class="dot">${p.icon}</span><div><div class="nm">${esc(p.name)}</div><div class="mn">⭐ ${p.score}<span class="pt">${p.pos===30&&!p.laps?'起點':'第 '+p.pos+' 格'}</span></div></div></button>`).join('');
+}
+
+const Sound=(()=>{ let ac=null;
+  const unlock=()=>{ try{ if(!ac) ac=new (window.AudioContext||window.webkitAudioContext)(); if(ac.state==='suspended') ac.resume(); }catch(e){} };
+  const tone=(f,d,type='sine',v=.15,at=0)=>{ if(!ac) return; const t=ac.currentTime+at, o=ac.createOscillator(), g=ac.createGain();
+    o.type=type; o.frequency.setValueAtTime(f,t); g.gain.setValueAtTime(v,t); g.gain.exponentialRampToValueAtTime(.001,t+d); o.connect(g).connect(ac.destination); o.start(t); o.stop(t+d); };
+  const SFX={ tick:()=>tone(900,.04,'square',.05), step:()=>tone(520,.08,'triangle',.12), sec:()=>tone(660,.1,'triangle',.14),
+    good:()=>[523,659,784,1047].forEach((f,i)=>tone(f,.18,'triangle',.14,i*.09)),
+    bad:()=>{ tone(300,.18,'sawtooth',.08); tone(220,.25,'sawtooth',.08,.16); },
+    card:()=>[440,554,659,880].forEach((f,i)=>tone(f,.12,'sine',.12,i*.06)),
+    buzz:()=>{ tone(988,.18,'square',.1); tone(988,.35,'square',.1,.22); },
+    goal:()=>[523,659,784,1047,784,1047,1319].forEach((f,i)=>tone(f,.22,'triangle',.15,i*.11)) };
+  return { unlock, play:n=>{ unlock(); SFX[n]&&SFX[n](); } };
+})();
+function confetti(n=60){
+  if(lite) n=Math.round(n/5);
+  const cols=['#ff7a2f','#2bb24c','#2f72e0','#ffc61a','#ef5da8','#8452e0'];
+  for(let i=0;i<n;i++){ const c=document.createElement('div'); c.className='confetti';
+    c.style.cssText=`left:${Math.random()*100}vw;background:${cols[i%cols.length]};animation-duration:${1.6+Math.random()*1.6}s;animation-delay:${Math.random()*.4}s`;
+    document.body.appendChild(c); setTimeout(()=>c.remove(),3800); }
+}
+
+/* ---------- decks: nothing repeats until its pile is used up ---------- */
+const CARDS=window.PARTY;
+const POSE_NAMES=['跳起來大叫','彎腰扶膝蓋','後仰下腰','單腳抱膝','飛躍劈腿','盤腿打坐','單手撐地踢腿','蹲馬步捏耳朵','單腳側踢合掌','熊爬回頭看','單腳飛翔','趴地翹腳','大字跳','燕子平衡','坐地抱頭','倒立開腿','坐地劈腿揮手','交叉手跳踢','跪趴回頭看'];
+const FACE_NAMES=['比YA眨眼','捧臉害羞笑','嚇一大跳','快要哭了','生氣嘟嘴','哈哈大笑','眨眼吐舌','打哈欠','嗯想一想','好感動','得意歪頭笑','超級期待','翻白眼','完蛋了！','瞇眼微笑','扮鬼臉','嘟嘴賣萌','害羞偷笑','頭好痛','鼓臉頰'];
+const HARD=[2,4,6,15];   // 下腰、飛躍劈腿、單手撐地、倒立：教室裡容易受傷，預設不出現
+let decks={}, hard=false;
+const allowed=key=>key==='pose' ? POSE_NAMES.map((_,i)=>i).filter(i=>hard||!HARD.includes(i)) : key==='face' ? FACE_NAMES.map((_,i)=>i) : CARDS[key].map((_,i)=>i);
+function draw(key){ const ok=allowed(key); let d=(decks[key]||[]).filter(i=>ok.includes(i)); if(!d.length) d=shuffle(ok); decks[key]=d; return d.pop(); }
+const shot=(kind,i)=>({i, name:(kind==='pose'?POSE_NAMES:FACE_NAMES)[i], src:(kind==='pose'?window.POSE_IMG:window.FACE_IMG)[i]});
+const photo=(s,named=true)=>`<div class="photo"><img src="${s.src}" alt="${s.name}">${named?`<span>${s.name}</span>`:''}</div>`;
+
+/* ---------- panel ---------- */
+const qz=$('#qz'), qc=$('#qzc');
+const quiz={ isOpen:false,
+  show(color,html){ stopTimer(); qc.style.setProperty('--qc',color); qc.innerHTML=html; qc.classList.remove('in'); void qc.offsetWidth; qc.classList.add('in'); qc.scrollTop=0;
+    qz.classList.add('open'); document.body.classList.add('qz-on'); this.isOpen=true; },
+  close(){ stopTimer(); qz.classList.remove('open'); document.body.classList.remove('qz-on'); this.isOpen=false; } };
+// resolves with the data-v of whichever button gets clicked
+const choose=(root=qc)=>new Promise(res=>{ const h=e=>{ const b=e.target.closest('[data-v]'); if(!b||b.disabled||!root.contains(b)) return; qc.removeEventListener('click',h); res(b.dataset.v); }; qc.addEventListener('click',h); });
+const band=(cat,redo=true)=>`<div class="band"><span>${CAT[cat].icon}</span><span>${CAT[cat].name}</span>${redo?'<button class="redo" data-v="redo">🔄 換一題</button>':''}</div>`;
+const who=(p,extra='')=>`<div class="who" style="--tc:${p.color}"><i></i>${esc(p.name)}${extra}</div>`;
+const JUDGE=`<div class="acts"><button class="hot" data-v="30">🌟 超級讚<small>+30</small></button><button class="go" data-v="20">👍 過關<small>+20</small></button><button data-v="5">💪 再加油<small>參加獎 +5</small></button></div>`;
+// 有用座號抽籤時，直接抽出代表的座號
+const reps=(p,n)=>p.seats.length ? shuffle(p.seats).slice(0,n).sort((a,b)=>a-b).map(s=>s+' 號').join('、') : `${n} 位代表`;
+
+let timerId=0;
+function stopTimer(){ clearInterval(timerId); timerId=0; }
+const timerBtn=s=>s?`<button class="timer" data-sec="${s}">⏱️ 開始倒數 ${s} 秒</button>`:'';
+qc.addEventListener('click',e=>{ const b=e.target.closest('.timer'); if(!b) return;
+  stopTimer(); let n=+b.dataset.sec; b.className='timer run'; b.textContent=n; Sound.play('sec');
+  timerId=setInterval(()=>{ n--; if(n>0){ b.textContent=n; Sound.play(n<=3?'sec':'tick'); } else { stopTimer(); b.className='timer done'; b.textContent='時間到！'; Sound.play('buzz'); } },1000); });
+
+function addScore(p,n){ p.score=Math.max(0,p.score+n); refreshHUD(); }
+function award(p,n){ addScore(p,n); if(n>=20){ Sound.play('good'); confetti(n>=30?90:45); } else Sound.play('card'); tip(`${p.name} +${n} ⭐`); }
+
+/* ---------- challenges: each returns 'redo' or finishes after giving the points ---------- */
+const PLAY={
+  async quiz(p){
+    const [q,opts,ans,after]=CARDS.quiz[draw('quiz')], order=shuffle(opts.map((_,i)=>i));
+    quiz.show(CAT.quiz.c,`${band('quiz')}<div class="bd">${who(p,'，全組討論後一起選！')}<div class="q">${q}</div>
+      <div class="opts">${order.map((o,i)=>`<button data-v="${o}"><b>${'ABC'[i]}</b><span>${opts[o]}</span></button>`).join('')}</div><div class="end"></div></div>`);
+    const v=await choose(); if(v==='redo') return v;
+    const ok=+v===ans, pts=ok?20:5;
+    qc.querySelectorAll('.opts button').forEach(b=>{ b.disabled=true; if(+b.dataset.v===ans) b.classList.add('right'); else if(b.dataset.v===v) b.classList.add('wrong'); });
+    qc.querySelector('.redo').remove();
+    if(!ok) Sound.play('bad'); award(p,pts);
+    qc.querySelector('.end').innerHTML=`<div class="res">${ok?'🎉 答對了！+20':'😆 差一點！參加獎 +5'}</div><div class="how">${after}</div><div class="acts"><button class="go" data-v="ok">換下一組</button></div>`;
+    qc.querySelector('.end').scrollIntoView({block:'end'});
+    await choose();
+  },
+  async riddle(p){
+    const [q,a]=CARDS.riddle[draw('riddle')];
+    quiz.show(CAT.riddle.c,`${band('riddle')}<div class="bd">${who(p,'，想到就大聲說！')}<div class="q">${q}</div>${timerBtn(20)}<div class="acts"><button class="hot" data-v="show">👀 看答案</button></div></div>`);
+    if(await choose()==='redo') return 'redo';
+    Sound.play('card');
+    quiz.show(CAT.riddle.c,`${band('riddle',false)}<div class="bd"><div class="how">${q}</div><div class="ans">${a}</div>
+      <div class="acts"><button class="go" data-v="20">✅ 我們答對了<small>+20</small></button><button class="hot" data-v="other">🙋 別組猜到了<small>那一組 +10</small></button><button data-v="5">🤣 沒人猜到<small>參加獎 +5</small></button></div></div>`);
+    const v=await choose();
+    if(v!=='other'){ award(p,+v); return; }
+    quiz.show(CAT.riddle.c,`${band('riddle',false)}<div class="bd"><div class="q">哪一組猜到的？</div><div class="acts">${players.filter(x=>x!==p).map(x=>`<button class="pick" style="--c:${x.color}" data-v="${players.indexOf(x)}">${x.icon} ${esc(x.name)}</button>`).join('')}</div></div>`);
+    award(players[+await choose()],10); addScore(p,5);
+  },
+  async mission(p){
+    const [t,sec]=CARDS.mission[draw('mission')];
+    quiz.show(CAT.mission.c,`${band('mission')}<div class="bd">${who(p,' 全組上場！')}<div class="q">${t}</div>${timerBtn(sec)}${JUDGE}</div>`);
+    const v=await choose(); if(v==='redo') return v; award(p,+v);
+  },
+  pose:p=>copyCat(p,'pose'), face:p=>copyCat(p,'face'),
+  async all(){
+    const [t,sec,kind]=CARDS.all[draw('all')], s=kind&&shot(kind,draw(kind));
+    quiz.show(CAT.all.c,`${band('all')}<div class="bd"><div class="${s?'split':''}">${s?`<div class="photos">${photo(s)}</div>`:''}<div><div class="${s?'how':'q'}">${t}</div>${timerBtn(sec)}
+      <div class="how">裁判點選贏的組（可以選很多組），每組 +20，其他組 +5</div>
+      <div class="acts">${players.map((x,i)=>`<button class="pick" aria-pressed="false" style="--c:${x.color}" data-t="${i}">${x.icon} ${esc(x.name)}</button>`).join('')}</div>
+      <div class="acts"><button class="go" data-v="ok" disabled>選好了，給分！</button></div></div></div></div>`);
+    const won=new Set(), go=qc.querySelector('.go'); go.style.opacity=.5;
+    qc.querySelectorAll('.pick').forEach(b=>b.onclick=()=>{ const i=+b.dataset.t; won.has(i)?won.delete(i):won.add(i); b.setAttribute('aria-pressed',won.has(i)); go.disabled=!won.size; go.style.opacity=won.size?1:.5; });
+    if(await choose()==='redo') return 'redo';
+    players.forEach((x,i)=>addScore(x,won.has(i)?20:5)); Sound.play('goal'); confetti(90);
+    tip([...won].map(i=>players[i].name).join('、')+' 獲勝！');
+  },
+  async fate(p){
+    const f=CARDS.fate[draw('fate')], e=f.e;
+    Sound.play('card');
+    const label=e.pts?`+${e.pts} ⭐`:e.all?`每一組 +${e.all} ⭐`:e.prev?`兩組都 +${e.prev} ⭐`:e.last?`最低分的組 +${e.last} ⭐`:e.again?'再骰一次！':e.go>0?`前進 ${e.go} 格`:`後退 ${-e.go} 格`;
+    quiz.show(CAT.fate.c,`${band('fate',false)}<div class="bd">${who(p,' 打開禮物……')}<div class="gift">🎁</div><div class="q">${f.t}</div><div class="ans">${label}</div><div class="acts"><button class="go" data-v="ok">收下！</button></div></div>`);
+    await choose(); quiz.close();
+    if(e.pts) award(p,e.pts);
+    if(e.all){ players.forEach(x=>addScore(x,e.all)); Sound.play('good'); confetti(); }
+    if(e.prev){ const q=players[(turn+players.length-1)%players.length]; award(p,e.prev); addScore(q,e.prev); }
+    if(e.last){ const m=Math.min(...players.map(x=>x.score)); players.filter(x=>x.score===m).forEach(x=>award(x,e.last)); }
+    if(e.go) await walk(p,e.go);
+    if(e.again) return 'again';
+  },
+  async goal(p){
+    quiz.show('#f2842c',`${band('goal',false)}<div class="bd">${who(p)}<div class="gift">🏁</div><div class="q">剛好踩到終點！全班幫他們拍拍手 👏</div><div class="ans">幸運加分 +20 ⭐</div><div class="acts"><button class="go" data-v="ok">謝謝大家！</button></div></div>`);
+    await choose(); award(p,20);
+  },
+};
+// 動作與表情照片的四種分組玩法，輪流出現
+CARDS.poseMode=['together','reps','relay','guess']; CARDS.faceMode=['together','laugh','relay','guess'];
+async function copyCat(p,kind){
+  const pose=kind==='pose', mode=CARDS[kind+'Mode'][draw(kind+'Mode')], C=CAT[kind], A=shot(kind,draw(kind));
+  if(mode==='guess') return guessGame(p,kind,A);
+  const list=mode==='relay'?[A]:null; 
+  if(list) while(list.length<3){ const s=shot(kind,draw(kind)); if(!list.some(x=>x.i===s.i)) list.push(s); }
+  const text={
+    together: pose?'全組一起做出這個動作，定格 10 秒不能動！':'全組每個人都做出這張臉，定格 5 秒！',
+    reps: `派 ${esc(reps(p,2))} 上台做動作，其他組員大聲幫他們加油！`,
+    laugh: `派 ${esc(reps(p,1))} 用這張臉去逗別組，只要有人笑出來就過關！`,
+    relay: pose?'動作接力！全組照順序做完這三個動作，越快越整齊越好。':'變臉接力！聽裁判的口令，全組一起變換這三張臉。' }[mode];
+  const sec={together:pose?10:5, reps:10, laugh:20, relay:20}[mode];
+  quiz.show(C.c,`${band(kind)}<div class="bd">${who(p)}${list?`<div class="how">${text}</div><div class="photos three">${list.map((s,i)=>photo({...s,name:(i+1)+'. '+s.name})).join('')}</div>${timerBtn(sec)}${JUDGE}`:`<div class="split"><div class="photos">${photo(A)}</div><div><div class="how">${text}</div>${timerBtn(sec)}${JUDGE}</div></div>`}</div>`);
+  const v=await choose(); if(v==='redo') return v; award(p,+v);
+}
+async function guessGame(p,kind,A){
+  const C=CAT[kind], word=kind==='pose'?'動作':'表情';
+  quiz.show(C.c,`${band(kind)}<div class="bd">${who(p)}<div class="q">${word}密碼！</div><div class="how">派 ${esc(reps(p,1))} 當演員，只有演員可以看螢幕。<br>其他組員請轉身或閉上眼睛，別組要幫忙保密喔！</div><div class="acts"><button class="hot" data-v="ok">都閉好了，給演員看題目</button></div></div>`);
+  if(await choose()==='redo') return 'redo';
+  quiz.show(C.c,`${band(kind,false)}<div class="bd"><div class="how">演員記住這個${word}！🤫</div><div class="photos">${photo(A,false)}</div><div class="acts"><button class="hot" data-v="ok">記住了，蓋起來</button></div></div>`);
+  await choose();
+  const set=shuffle([A.i,...shuffle(allowed(kind).filter(i=>i!==A.i)).slice(0,5)]).map(i=>shot(kind,i));
+  quiz.show(C.c,`${band(kind,false)}<div class="bd"><div class="how">${esc(p.name)} 可以張開眼睛了！演員不說話，只用${word}演出來，組員猜是哪一張？</div>
+    <div class="guess">${set.map(s=>`<button data-v="${s.i}" aria-label="選這張"><img src="${s.src}" alt=""></button>`).join('')}</div><div class="end"></div></div>`);
+  const v=+await choose(), ok=v===A.i;
+  qc.querySelectorAll('.guess button').forEach(b=>{ b.disabled=true; if(+b.dataset.v===A.i) b.classList.add('right'); else if(+b.dataset.v===v) b.classList.add('wrong'); });
+  if(!ok) Sound.play('bad'); award(p,ok?30:5);
+  qc.querySelector('.end').innerHTML=`<div class="res">${ok?'🎉 默契滿分！+30':'😆 是綠色框框那張，參加獎 +5'}</div><div class="acts"><button class="go" data-v="ok">換下一組</button></div>`;
+  qc.querySelector('.end').scrollIntoView({block:'end'});
+  await choose();
+}
+
+/* ---------- game flow ---------- */
+let busy=false, round=1, rounds=5;
+const dieEl=$('#die');
+async function spinDie(n){
+  dieEl.classList.remove('final'); dieEl.classList.add('spin');
+  for(let k=0;k<12;k++){ dieEl.textContent=1+Math.floor(Math.random()*6); Sound.play('tick'); await wait(60+k*6); }
+  dieEl.textContent=n; dieEl.classList.remove('spin'); void dieEl.offsetWidth; dieEl.classList.add('final');
+}
+async function walk(p,steps){
+  const dir=Math.sign(steps);
+  for(let k=0;k<Math.abs(steps);k++){
+    const from=p.pos, to=(from-1+dir+30)%30+1;
+    const u0=uOf(from); let u1=uOf(to); if(dir>0&&u1<u0) u1+=1; if(dir<0&&u1>u0) u1-=1;
+    Sound.play('step');
+    await tween(300,f=>{ const u=u0+(u1-u0)*f; placeToken(p,u,Math.sin(Math.PI*f)*.9); followU=u; });
+    p.pos=to; followU=uOf(to); placeToken(p,followU);
+    if(dir>0&&to===30){ p.laps++; addScore(p,LAP_BONUS); Sound.play('goal'); confetti(60); tip(`🏁 ${p.name} 跑完一圈，+${LAP_BONUS} ⭐`); await wait(700); }
+    refreshHUD(); await wait(40);
+  }
+}
+async function doTurn(){
+  const p=players[turn];
+  for(let go=0; go<3; go++){
+    if(view===2){ view=0; $('#view').textContent='視角：'+VIEWS[view]; }
+    const n=1+Math.floor(Math.random()*6);
+    await spinDie(n); tip(`${p.name} 骰到 ${n}！`); await wait(350);
+    await walk(p,n);
+    const t=tiles[p.pos-1]; await tileTriggerAnim(t);
+    let r; do{ r=await PLAY[t.cat](p); }while(r==='redo');
+    quiz.close(); await wait(500);
+    if(r!=='again') break;
+    tip(`${p.name} 再骰一次！`); await wait(600);
+  }
+}
+// a turn can never leave the game locked: whatever happens, hand the dice to the next team
+async function rollDice(){
+  if(busy||quiz.isOpen) return;
+  busy=true; $('#roll').disabled=true; Sound.unlock();
+  try{ await doTurn(); }catch(e){ console.error(e); }
+  quiz.close();
+  turn++; if(turn>=players.length){ turn=0; round++; }
+  busy=false; $('#roll').disabled=false; save(); startTurn();
+  if(rounds && round>rounds) showAwards();
+}
+function startTurn(){ refreshHUD(); const q=players[turn]; followU=uOf(q.pos); tip(`${rounds?`第 ${Math.min(round,rounds)}／${rounds} 輪`:`第 ${round} 輪`}・輪到 ${q.name}！`); }
+async function tileTriggerAnim(t){
+  tip(`第 ${t.no} 格：${CAT[t.cat].icon} ${CAT[t.cat].name}`);
+  const mat=t.mesh.material, base=mat.emissive.clone();
+  await tween(900,f=>{ const h=Math.sin(Math.PI*Math.min(1,f*2))*.35, g=Math.sin(f*Math.PI*4)**2; t.mesh.position.y=h; t.icon.position.y=.212+h; mat.emissive.setRGB(.5*g,.45*g,.2*g); });
+  t.mesh.position.y=0; t.icon.position.y=.212; mat.emissive.copy(base);
+}
+
+/* ---------- save: a reload in the middle of the party picks up where it stopped ---------- */
+const KEY='mono-party-save';
+function save(){ try{ localStorage.setItem(KEY,JSON.stringify({teams:players.map(({name,score,laps,pos,seats})=>({name,score,laps,pos,seats})),turn,round,rounds,hard,decks})); }catch(e){} }
+function load(){ try{ const s=JSON.parse(localStorage.getItem(KEY)); return s&&s.teams.length>=2?s:null; }catch(e){ return null; } }
+function startGame(s){ players=s.teams.map((t,i)=>({...TEAMS[i],...t})); ({turn,round,rounds,hard,decks}=s); showTokens(); quiz.close(); startTurn(); save(); }
+
+/* ---------- setup ---------- */
+const cfg={n:4,rounds:5,names:TEAMS.map(t=>t.name),seats:[],size:'',absent:''};
+function setup(){
+  const old=load();
+  quiz.show('#ef5da8',`<div class="band">🎈 全班同樂會大富翁</div><div class="bd setup">
+    ${old?`<div class="acts" style="margin:0 0 20px"><button class="hot" id="resume">▶️ 繼續上次的遊戲<small>${old.teams.map(t=>esc(t.name)+' '+Number(t.score)).join('、')}</small></button></div>`:''}
+    <fieldset><legend>分成幾組？</legend><div class="seg" id="sn">${[2,3,4,5,6].map(n=>`<button data-n="${n}">${n} 組</button>`).join('')}</div><div class="names" id="names"></div></fieldset>
+    <fieldset><legend>用座號抽籤分組（不用也可以）</legend><div class="line"><label>全班到 <input type="number" id="size" min="2" max="60" inputmode="numeric" style="width:84px"> 號</label><label>沒來的座號 <input type="text" id="absent" placeholder="例如 3、12" style="width:140px"></label><button id="lot">🎲 抽籤分組</button></div><div class="line" id="msg" role="status" style="margin-top:6px"></div></fieldset>
+    <fieldset><legend>每組玩幾輪？</legend><div class="seg" id="sr">${[[3,'3 輪'],[5,'5 輪'],[8,'8 輪'],[0,'不限，自己喊停']].map(([v,l])=>`<button data-n="${v}">${l}</button>`).join('')}</div></fieldset>
+    <label class="check"><input type="checkbox" id="hard"> 加入高難度動作（下腰、倒立、飛躍劈腿、單手撐地，需要墊子和大人保護）</label>
+    <div class="acts"><button class="go" id="start">開始同樂會！</button></div></div>`);
+  const press=(box,v)=>box.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.n===v));
+  const names=()=>{ $('#names').innerHTML=TEAMS.slice(0,cfg.n).map((t,i)=>`<label style="--c:${t.color}"><span>${t.icon}</span><input type="text" maxlength="10" data-i="${i}" aria-label="第 ${i+1} 組組名" value="${esc(cfg.names[i])}">${cfg.seats[i]?`<div class="seats">座號 ${cfg.seats[i].join('、')}</div>`:''}</label>`).join(''); };
+  press($('#sn'),cfg.n); press($('#sr'),cfg.rounds); names(); $('#size').value=cfg.size; $('#absent').value=cfg.absent; $('#hard').checked=hard;
+  $('#sn').onclick=e=>{ const b=e.target.closest('button'); if(!b) return; cfg.n=+b.dataset.n; if(cfg.seats.length) $('#msg').textContent='組數改了，請再抽一次籤。'; cfg.seats=[]; press($('#sn'),cfg.n); names(); };
+  $('#sr').onclick=e=>{ const b=e.target.closest('button'); if(!b) return; cfg.rounds=+b.dataset.n; press($('#sr'),cfg.rounds); };
+  $('#names').oninput=e=>{ cfg.names[+e.target.dataset.i]=e.target.value; };
+  $('#size').oninput=e=>cfg.size=e.target.value; $('#absent').oninput=e=>cfg.absent=e.target.value;
+  $('#lot').onclick=()=>{ const out=new Set((cfg.absent.match(/\d+/g)||[]).map(Number)), size=Math.min(60,Math.floor(+cfg.size)||0);
+    const all=Array.from({length:size},(_,i)=>i+1).filter(x=>!out.has(x));
+    if(all.length<cfg.n){ $('#msg').textContent='請先填全班最大的座號，人數要比組數多。'; return; }
+    cfg.seats=Array.from({length:cfg.n},()=>[]); shuffle(all).forEach((s,i)=>cfg.seats[i%cfg.n].push(s)); cfg.seats.forEach(a=>a.sort((x,y)=>x-y));
+    Sound.play('card'); names(); $('#msg').textContent=`抽好了，共 ${all.length} 人。不滿意可以再抽一次。`; };
+  if(old) $('#resume').onclick=()=>{ Sound.unlock(); startGame(old); };
+  $('#start').onclick=()=>{ Sound.play('goal'); hard=$('#hard').checked;
+    startGame({teams:TEAMS.slice(0,cfg.n).map((t,i)=>({name:cfg.names[i].trim()||t.name,score:0,laps:0,pos:30,seats:cfg.seats[i]||[]})),turn:0,round:1,rounds:cfg.rounds,hard,decks:{}}); };
+}
+
+/* ---------- awards, rules, score fix ---------- */
+const TITLES=['表情管理大師獎','最會搞笑獎','合作無間獎','活力爆表獎','笑聲最大獎','可愛到犯規獎'];
+async function showAwards(){
+  const t=shuffle(TITLES), list=[...players].sort((a,b)=>b.score-a.score), rank=p=>list.filter(x=>x.score>p.score).length;
+  Sound.play('goal'); confetti(150);
+  quiz.show('#f2842c',`<div class="band">🏆 頒獎典禮</div><div class="bd"><div class="rank">${list.map((p,i)=>`<div style="--c:${p.color}"><span>${['🥇','🥈','🥉'][rank(p)]||'🎖️'}</span><span class="t">${p.icon} ${esc(p.name)}<small>${rank(p)===0?'派對之王':t[i%t.length]}</small></span><span>⭐ ${p.score}</span></div>`).join('')}</div>
+    <div class="how">全班一起合照，擺出最搞笑的表情！📸</div><div class="acts"><button data-v="more">繼續玩</button><button class="go" data-v="new">重新分組再玩</button></div></div>`);
+  const v=await choose();
+  if(v==='new'){ try{ localStorage.removeItem(KEY); }catch(e){} setup(); } else { if(rounds&&round>rounds) rounds=0; quiz.close(); save(); startTurn(); }
+}
+$('#award').onclick=()=>{ if(!busy&&!quiz.isOpen) showAwards(); };
+$('#rules').onclick=async()=>{ if(busy||quiz.isOpen) return;
+  quiz.show('#2f72e0',`<div class="band">📖 怎麼玩</div><div class="bd"><ol class="rules"><li>各組輪流擲骰子，走到哪一格就玩那一格的挑戰。</li><li>老師或主持人當裁判，按按鈕給分：超級讚 +30、過關 +20、沒過也有參加獎 +5。</li><li>🎉 全班一起來：每一組都能搶分！跑完一圈再 +${LAP_BONUS}。</li><li>題目不適合就按「換一題」。分數按錯了，點上面的組名就能調整。</li><li>玩完設定的輪數會自動頒獎，也可以隨時按「頒獎」。</li></ol><div class="acts"><button class="go" data-v="ok">知道了！</button><button data-v="new">重新分組</button></div></div>`);
+  if(await choose()==='new') setup(); else quiz.close(); };
+$('#teams').onclick=async e=>{ const b=e.target.closest('.pl'); if(!b||busy||quiz.isOpen) return; const p=players[+b.dataset.i];
+  for(;;){ quiz.show(p.color,`<div class="band">${p.icon} ${esc(p.name)}</div><div class="bd"><div class="ans">⭐ ${p.score}</div>${p.seats.length?`<div class="how">組員座號：${p.seats.map(Number).join('、')}</div>`:''}<div class="acts"><button data-v="-5">−5</button><button class="hot" data-v="5">＋5</button><button class="go" data-v="0">完成</button></div></div>`);
+    const v=+await choose(); if(!v) break; addScore(p,v); } quiz.close(); save(); };
+$('#roll').onclick=rollDice;
+$('#view').onclick=()=>{ view=(view+1)%3; $('#view').textContent='視角：'+VIEWS[view]; };
+addEventListener('keydown',e=>{ if(e.code==='Space'&&!quiz.isOpen&&!e.target.closest('button')) rollDice(); });
+
+/* ---------- theme: 霓虹聖誕夜 (neon Christmas night) ----------
+   Everything is added on top of the existing map: the board, coordinates and camera are untouched.
+   applyTheme('day'|'neon') swaps lights/sky/material tints and shows the neon decoration group. */
+const neon = new THREE.Group(); neon.visible=false; scene.add(neon);
+const glowTex = (()=>{ const c=document.createElement('canvas'); c.width=c.height=64; const g=c.getContext('2d');
+  const r=g.createRadialGradient(32,32,0,32,32,32); r.addColorStop(0,'rgba(255,255,255,1)'); r.addColorStop(.25,'rgba(255,255,255,.55)'); r.addColorStop(1,'rgba(255,255,255,0)');
+  g.fillStyle=r; g.fillRect(0,0,64,64); return new THREE.CanvasTexture(c); })();
+const nightSky = (()=>{ const c=document.createElement('canvas'); c.width=16; c.height=512; const g=c.getContext('2d');
+  const l=g.createLinearGradient(0,0,0,512); l.addColorStop(0,'#0b0726'); l.addColorStop(.55,'#2a1856'); l.addColorStop(1,'#5a3a8c');
+  g.fillStyle=l; g.fillRect(0,0,16,512); const t=new THREE.CanvasTexture(c); t.colorSpace=THREE.SRGBColorSpace; return t; })();
+const WARM=['#ffd36b','#ffe7a3','#ffc94a'], ACC=['#6ff3ff','#ff8fd8','#b6ff8a'];
+const bulbs=[]; // {p:Vector3, c:color}
+const nearHide=[]; // neon pieces hidden when they sit right in front of the lens
+const addBulb=(x,y,z,c)=>bulbs.push({p:new THREE.Vector3(x,y,z), c:c||(Math.random()<.78?WARM[Math.floor(Math.random()*3)]:ACC[Math.floor(Math.random()*3)])});
+const neonMat=c=>new THREE.MeshBasicMaterial({color:c, toneMapped:false});
+function halo(x,y,z,c,s){ const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex,color:c,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,opacity:.9}));
+  sp.position.set(x,y,z); sp.scale.setScalar(s); neon.add(sp); return sp; }
+function tubeFrom(points,closed,r,c){ const cv=new THREE.CatmullRomCurve3(points,closed,'catmullrom',.1);
+  return new THREE.Mesh(new THREE.TubeGeometry(cv,Math.max(24,points.length*6),r,6,closed),neonMat(c)); }
+function neonStar(size,c){ const pts=[]; for(let k=0;k<10;k++){ const r=k%2?size*.45:size, a=Math.PI/2+k*Math.PI/5; pts.push(new THREE.Vector3(Math.cos(a)*r,Math.sin(a)*r,0)); }
+  const g=new THREE.Group(); const t=tubeFrom(pts,true,size*.05,c); g.add(t); return g; }
+function neonBow(size,c){ const g=new THREE.Group(), pts=[];
+  for(let k=0;k<40;k++){ const t=k/40*Math.PI*2; pts.push(new THREE.Vector3(Math.sin(t)*size, Math.sin(t)*Math.cos(t)*size*.9+Math.abs(Math.sin(t))*size*.15, 0)); }
+  g.add(tubeFrom(pts,true,size*.045,c));
+  for(const s of [-1,1]) g.add(tubeFrom([new THREE.Vector3(0,0,0),new THREE.Vector3(s*size*.25,-size*.5,0),new THREE.Vector3(s*size*.55,-size*1.05,0),new THREE.Vector3(s*size*.3,-size*1.0,0)],false,size*.045,c));
+  const knot=new THREE.Mesh(new THREE.SphereGeometry(size*.13,10,8),neonMat(c)); g.add(knot); return g; }
+
+{ // string lights between glowing pillars along the outside of the road
+  const pillarMat=new THREE.MeshStandardMaterial({color:'#6df0e0',emissive:'#2fd3c4',emissiveIntensity:1.1,roughness:.4});
+  const capMat=new THREE.MeshStandardMaterial({color:'#e9fbff',emissive:'#9fe9ff',emissiveIntensity:.6});
+  const posts=[];
+  for(let k=0;k<N;k+=2){
+    const u=k/N, p=at(u), s=side(u), sg=outSign(u), x=p.x+s.x*sg*(W/2+1.05), z=p.z+s.z*sg*(W/2+1.05);
+    const pl=new THREE.Mesh(new THREE.BoxGeometry(.32,2.4,.32),pillarMat); pl.position.set(x,1.2,z); neon.add(pl);
+    const cap=new THREE.Mesh(new THREE.SphereGeometry(.3,12,10),capMat); cap.position.set(x,2.55,z); neon.add(cap);
+    nearHide.push(pl,cap,halo(x,2.55,z,'#7ff6ff',1.6)); posts.push(new THREE.Vector3(x,2.45,z));
+  }
+  for(let i=0;i<posts.length;i++){
+    const a=posts[i], b=posts[(i+1)%posts.length], n=Math.max(6,Math.round(a.distanceTo(b)/.42));
+    for(let j=1;j<n;j++){ const f=j/n; addBulb(a.x+(b.x-a.x)*f, a.y-Math.sin(Math.PI*f)*.7, a.z+(b.z-a.z)*f); }
+  }
+}
+{ // lanterns on the inside edge of the road
+  const frame=new THREE.MeshStandardMaterial({color:'#2b2340',roughness:.6}), glass=neonMat('#ffe08a');
+  for(let k=1;k<N;k+=4){
+    const u=(k+.5)/N, p=at(u), s=side(u), sg=-outSign(u), x=p.x+s.x*sg*(W/2+1.0), z=p.z+s.z*sg*(W/2+1.0);
+    const g=new THREE.Group(); g.position.set(x,0,z);
+    const pole=new THREE.Mesh(new THREE.CylinderGeometry(.06,.08,1.6,6),frame); pole.position.y=.8; g.add(pole);
+    const body=new THREE.Mesh(new THREE.CylinderGeometry(.32,.26,.7,6),glass); body.position.y=1.95; g.add(body);
+    const cage=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.CylinderGeometry(.34,.28,.72,6)),new THREE.LineBasicMaterial({color:'#2b2340'})); cage.position.y=1.95; g.add(cage);
+    const roof=new THREE.Mesh(new THREE.ConeGeometry(.42,.4,6),frame); roof.position.y=2.5; g.add(roof);
+    neon.add(g); nearHide.push(g,halo(x,1.95,z,'#ffcf5a',2.6));
+  }
+}
+// Christmas lights on pine trees, warm windows on houses, bows on roofs, lights on hedges
+const neonDecor=[];
+decor.forEach((o,idx)=>{
+  const cones=o.children.filter(c=>c.geometry && c.geometry.type==='ConeGeometry');
+  const pine=cones.length===3 && cones[0].geometry.parameters.radialSegments===7;
+  const house=cones.length===1 && cones[0].geometry.parameters.radialSegments===4;
+  if(pine){
+    const sc=o.scale.x, g=new THREE.Group(); g.position.copy(o.position); g.scale.copy(o.scale); neon.add(g); neonDecor.push([o,g]);
+    for(let i=0;i<26;i++){ const f=i/26, h=.5+f*1.9, r=(.95-f*.75), a=f*Math.PI*7;
+      bulbs.push({p:new THREE.Vector3(o.position.x+Math.cos(a)*r*sc, h*sc, o.position.z+Math.sin(a)*r*sc), c:i%3?WARM[i%3]:ACC[i%3], hide:o}); }
+    const st=neonStar(.28,'#ffe066'); st.position.y=2.65; g.add(st);
+  }
+  if(house && idx%3===0){
+    const roof=cones[0], g=new THREE.Group(); g.position.copy(o.position); g.rotation.y=o.rotation.y; g.scale.copy(o.scale); neon.add(g); neonDecor.push([o,g]);
+    const b=neonBow(.55, idx%2?'#ffe9c7':'#ff9fdc'); b.position.set(0, roof.position.y+.35, (o.children[1].geometry.parameters.depth||2)/2+.15); g.add(b);
+  }
+});
+scene.traverse(m=>{ if(m.isMesh && m.geometry.type==='BoxGeometry' && m.geometry.parameters.width===1.1 && m.geometry.parameters.height===.8){
+  for(let i=0;i<5;i++){ const v=new THREE.Vector3((Math.random()-.5)*1.1,.82,(Math.random()-.5)*.8).applyMatrix4(m.matrixWorld); addBulb(v.x,v.y,v.z); } } });
+{ // windmill wrapped in lights + floating neon stars and big bows over the town centre
+  const wp=windmill.position;
+  for(let i=0;i<60;i++){ const f=i/60, h=.3+f*4.8, r=1.55-f*.55, a=f*Math.PI*10; addBulb(wp.x+Math.cos(a)*r,h,wp.z+Math.sin(a)*r); }
+  const cols=['#6ff3ff','#ffe066','#ff8fd8','#ffffff'];
+  for(let i=0;i<9;i++){ const a=i/9*Math.PI*2, r=5+(i%3)*1.6, s=neonStar(.5+(i%3)*.2,cols[i%4]);
+    s.position.set(Math.cos(a)*r, 5.5+(i%4)*.9, Math.sin(a)*r*.82); s.userData.spin=.4+Math.random()*.6; neon.add(s); }
+  for(let i=0;i<4;i++){ const a=i/4*Math.PI*2+.4, b=neonBow(1.1,i%2?'#ffe9c7':'#ffd0f0'); b.position.set(Math.cos(a)*3.2, 8.2, Math.sin(a)*2.6); b.lookAt(0,8.2,0); neon.add(b); }
+  for(let i=0;i<70;i++){ const a=Math.random()*Math.PI*2, r=2+Math.random()*7; addBulb(Math.cos(a)*r, 6+Math.random()*3.5, Math.sin(a)*r*.82); }
+}
+// build all bulbs in one instanced mesh + one additive halo cloud
+const bulbMesh=new THREE.InstancedMesh(new THREE.SphereGeometry(.075,8,6), new THREE.MeshBasicMaterial({toneMapped:false}), bulbs.length);
+{ const o=new THREE.Object3D(), c=new THREE.Color(), pos=[], col=[];
+  bulbs.forEach((b,i)=>{ o.position.copy(b.p); o.updateMatrix(); bulbMesh.setMatrixAt(i,o.matrix); c.set(b.c); bulbMesh.setColorAt(i,c); pos.push(b.p.x,b.p.y,b.p.z); col.push(c.r,c.g,c.b); });
+  neon.add(bulbMesh);
+  const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3)); g.setAttribute('color',new THREE.Float32BufferAttribute(col,3));
+  neon.add(new THREE.Points(g,new THREE.PointsMaterial({size:.5,map:glowTex,vertexColors:true,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,opacity:.85})));
+}
+// falling snow
+const snow=(()=>{ const n=1400, p=new Float32Array(n*3); for(let i=0;i<n;i++){ p[i*3]=(Math.random()-.5)*90; p[i*3+1]=Math.random()*26; p[i*3+2]=(Math.random()-.5)*80; }
+  const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.BufferAttribute(p,3));
+  const pts=new THREE.Points(g,new THREE.PointsMaterial({size:.22,map:glowTex,color:'#ffffff',transparent:true,depthWrite:false,opacity:.9})); neon.add(pts); return pts; })();
+
+/* ---------- 同樂會佈置：彩旗、氣球、大蛋糕、拱門（加在原地圖上，不動道路和座標） ---------- */
+const party=new THREE.Group(); scene.add(party);
+const partyHide=[], floaters=[], bunting=[];
+{
+  const COLS=['#ff5f8f','#ffc61a','#3e8bff','#3fbf6f','#9a5be8','#ff8a3d'], lam=(c,o={})=>new THREE.MeshStandardMaterial({color:c,roughness:.5,...o});
+  const o=new THREE.Object3D(), col=new THREE.Color(), posts=[];
+  const inst=(geo,list,mat)=>{ const m=new THREE.InstancedMesh(geo,mat,list.length); list.forEach((b,i)=>{ o.position.copy(b.p); o.rotation.set(0,b.r||0,0); o.scale.setScalar(b.s||1); o.updateMatrix(); m.setMatrixAt(i,o.matrix); m.setColorAt(i,col.set(b.c)); }); m.frustumCulled=false; party.add(m); return m; };
+  for(let k=0;k<N;k+=2){ const u=k/N, p=at(u), s=side(u), sg=outSign(u); posts.push(new THREE.Vector3(p.x+s.x*sg*(W/2+1.05),2.9,p.z+s.z*sg*(W/2+1.05))); }
+  // striped-candy poles with a balloon on top, and bunting between them
+  const poleM=lam('#ffffff');
+  posts.forEach((p,i)=>{ const g=new THREE.Group(); g.position.set(p.x,0,p.z);
+    const pole=new THREE.Mesh(new THREE.CylinderGeometry(.08,.1,2.9,8),poleM); pole.position.y=1.45; g.add(pole);
+    const b=shade(new THREE.Mesh(new THREE.SphereGeometry(.45,16,12),lam(COLS[i%6],{roughness:.25}))); b.scale.y=1.15; b.position.y=3.35; g.add(b); party.add(g); partyHide.push(g); });
+  const flag=new THREE.BufferGeometry(); flag.setAttribute('position',new THREE.Float32BufferAttribute([-.24,0,0,.24,0,0,0,-.55,0],3)); flag.setAttribute('normal',new THREE.Float32BufferAttribute([0,0,1,0,0,1,0,0,1],3));
+  const flagM=new THREE.MeshBasicMaterial({side:THREE.DoubleSide}), lineM=new THREE.LineBasicMaterial({color:'#8d7f9c'});
+  posts.forEach((a,i)=>{ const b=posts[(i+1)%posts.length], n=Math.round(a.distanceTo(b)/.6), r=Math.atan2(-(b.z-a.z),b.x-a.x); let q=a; const flags=[], line=[];
+    for(let j=1;j<=n;j++){ const f=j/n, v=new THREE.Vector3().lerpVectors(a,b,f); v.y-=Math.sin(Math.PI*f)*.7; line.push(q,v); q=v; if(j<n) flags.push({p:v,r,c:COLS[j%6]}); }
+    bunting.push([a,new THREE.Vector3().lerpVectors(a,b,.5),b,inst(flag,flags,flagM),new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(line),lineM)]); party.add(bunting[i][4]); });
+  // balloon bunches on the lawn inside the loop, and loose ones in the sky
+  for(let k=1;k<N;k+=4){ const u=(k+.5)/N, p=at(u), s=side(u), sg=-outSign(u), g=new THREE.Group(); g.position.set(p.x+s.x*sg*(W/2+1.3),0,p.z+s.z*sg*(W/2+1.3));
+    const pts=[]; for(let j=0;j<5;j++){ const a=j/5*Math.PI*2, v=new THREE.Vector3(Math.cos(a)*.5,1.9+(j%2)*.55,Math.sin(a)*.5); const b=shade(new THREE.Mesh(new THREE.SphereGeometry(.38,14,10),lam(COLS[(j+k)%6],{roughness:.25}))); b.scale.y=1.15; b.position.copy(v); g.add(b); pts.push(new THREE.Vector3(0,.05,0),v); }
+    g.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pts),new THREE.LineBasicMaterial({color:'#8d7f9c'}))); party.add(g); partyHide.push(g); }
+  for(let i=0;i<22;i++){ const a=i/22*Math.PI*2, r=5+(i*7%26), b=new THREE.Mesh(new THREE.SphereGeometry(.7,14,10),lam(COLS[i%6],{roughness:.25})); b.scale.y=1.18; b.position.set(Math.cos(a)*r,8+(i*5%9),Math.sin(a)*r*.82); b.userData.y=b.position.y; party.add(b); floaters.push(b); }
+  // birthday cake where the windmill stands on other themes
+  const cake=new THREE.Group(); cake.position.copy(windmill.position); party.add(cake);
+  [[2.5,1.5,'#ffb3cf'],[1.8,1.3,'#fff3dc'],[1.1,1.1,'#a9dcf7']].reduce((y,[r,h,c],i)=>{ const t=shade(new THREE.Mesh(new THREE.CylinderGeometry(r,r,h,32),lam(c))); t.position.y=y+h/2; cake.add(t);
+    const ring=new THREE.Mesh(new THREE.TorusGeometry(r,.16,8,32),lam('#ffffff')); ring.rotation.x=Math.PI/2; ring.position.y=y+h; cake.add(ring);
+    for(let j=0;j<10-i*2;j++){ const a=j/(10-i*2)*Math.PI*2, s=new THREE.Mesh(new THREE.SphereGeometry(.17,10,8),lam(COLS[(j+i)%6])); s.position.set(Math.cos(a)*(r+.04),y+h*.45,Math.sin(a)*(r+.04)); cake.add(s); }
+    return y+h; },0);
+  for(let j=0;j<5;j++){ const a=j/5*Math.PI*2, c=new THREE.Mesh(new THREE.CylinderGeometry(.07,.07,.7,8),lam(COLS[j])); c.position.set(Math.cos(a)*.65,4.3,Math.sin(a)*.65); cake.add(c);
+    const f=new THREE.Mesh(new THREE.SphereGeometry(.13,8,8),new THREE.MeshBasicMaterial({color:'#ffb300'})); f.scale.y=1.7; f.position.set(c.position.x,4.82,c.position.z); cake.add(f); }
+  // welcome arch behind the starting line
+  const cv=document.createElement('canvas'); cv.width=1024; cv.height=230; const g=cv.getContext('2d');
+  g.fillStyle='#ff5f8f'; g.fillRect(0,0,1024,230); g.strokeStyle='#ffffff'; g.lineWidth=14; g.strokeRect(14,14,996,202);
+  g.fillStyle='#fff'; g.font='900 138px "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif'; g.textAlign='center'; g.textBaseline='middle'; g.fillText('全班同樂會',512,122);
+  const tx=new THREE.CanvasTexture(cv); tx.colorSpace=THREE.SRGBColorSpace; tx.anisotropy=8;
+  const u=27.6/N, p=at(u), d=tan(u), arch=new THREE.Group(); arch.position.set(p.x,0,p.z); arch.rotation.y=Math.atan2(d.x,d.z); party.add(arch); partyHide.push(arch);
+  for(const s of [-1,1]){ const pole=shade(new THREE.Mesh(new THREE.CylinderGeometry(.13,.16,3.95,10),lam('#ffc61a'))); pole.position.set(s*(W/2+.95),1.97,0); arch.add(pole);
+    const f=new THREE.Mesh(new THREE.PlaneGeometry(W+1.9,1.28),new THREE.MeshBasicMaterial({map:tx})); f.position.set(0,3.3,s*.03); if(s<0) f.rotation.y=Math.PI; arch.add(f); }
+}
+
+// material tints for night
+const hemi=scene.children.find(o=>o.isHemisphereLight);
+const tint=[]; // [material, prop, dayValue, nightValue]
+const remember=(m,prop,night)=>{ const day=m[prop] && m[prop].clone ? m[prop].clone() : m[prop]; tint.push([m,prop,day,night]); };
+const seen=new Set();
+scene.traverse(o=>{ if(!o.isMesh || neon.getObjectById(o.id) || party.getObjectById(o.id)) return; const m=o.material; if(!m || Array.isArray(m) || seen.has(m) || !m.color) return; seen.add(m);
+  const hex=m.color.getHexString();
+  if(m.vertexColors && o.geometry.type==='CircleGeometry'){ remember(m,'color',new THREE.Color('#b7a6ff')); }          // ground -> lavender snow
+  else if(hex==='5fae3c'){ remember(m,'color',new THREE.Color('#e4dcff')); }                                            // grass tufts -> snow tufts
+  else if(hex==='7fc4ef'){ remember(m,'emissive',new THREE.Color('#ffc65a')); remember(m,'color',new THREE.Color('#ffd98a')); } // windows glow
+  else if(hex==='5fc2e8'){ remember(m,'emissive',new THREE.Color('#2a64c9')); }                                         // pond -> glowing ice
+  else if(['6fb24e','5ea545','7fbf5c'].includes(hex)){ remember(m,'color',new THREE.Color('#3a2a6a')); }                // far hills -> night hills
+  else if(hex==='3f8f3a'){ remember(m,'color',new THREE.Color('#1f5a3a')); }
+});
+TEAMS.forEach(p=>p.tok.traverse(o=>{ if(o.isMesh && o.material.emissive && !seen.has(o.material)){ seen.add(o.material); remember(o.material,'emissive',o.material.color.clone().multiplyScalar(.4)); } }));
+tiles.forEach(t=>{ const m=t.mesh.material; remember(m,'emissive',new THREE.Color(t.type==='start'?'#555555':t.c).multiplyScalar(.45)); });
+const DAY={bg:new THREE.Color('#a9dcf7'), fog:new THREE.Color('#bfe6f7'), hs:new THREE.Color('#eaf6ff'), hg:new THREE.Color('#7a9a4a'), hi:1.35, sc:new THREE.Color('#fff3dc'), si:1.9};
+const NIGHT={fog:new THREE.Color('#2a1a55'), hs:new THREE.Color('#9b8cff'), hg:new THREE.Color('#2b1f52'), hi:1.0, sc:new THREE.Color('#a9b8ff'), si:.75};
+const PARTY_SKY=new THREE.Color('#ffd6ea');
+const THEMES=['party','neon','day'], THEME_LABEL={party:'🎈 同樂會',neon:'🎄 聖誕夜',day:'☀️ 白天'};
+let theme='party';
+function applyTheme(name){
+  theme=name; const night=name==='neon';
+  const fest=name==='party'; neon.visible=night; party.visible=fest; windmill.visible=!fest;
+  scene.background = night ? nightSky : fest ? PARTY_SKY : DAY.bg;
+  scene.fog.color.copy(night?NIGHT.fog:fest?PARTY_SKY:DAY.fog);
+  hemi.color.copy(night?NIGHT.hs:DAY.hs); hemi.groundColor.copy(night?NIGHT.hg:DAY.hg); hemi.intensity=night?NIGHT.hi:DAY.hi;
+  sun.color.copy(night?NIGHT.sc:DAY.sc); sun.intensity=night?NIGHT.si:DAY.si;
+  for(const [m,prop,day,nv] of tint){ if(m[prop] && m[prop].copy) m[prop].copy(night?nv:day); else m[prop]=night?nv:day; }
+  document.documentElement.dataset.scene=name;
+  const b=document.getElementById('theme'); if(b) b.textContent=THEME_LABEL[name];
+  try{ localStorage.setItem('mono-party-theme',name); }catch(e){}
+}
+function updateTheme(dt,t){
+  if(theme==='party'){ floaters.forEach((b,i)=>b.position.y=b.userData.y+Math.sin(t*.6+i)*.5);
+    for(const o of partyHide){ const dx=o.position.x-camera.position.x, dz=o.position.z-camera.position.z; o.visible=isOver()||dx*dx+dz*dz>32; }
+    for(const b of bunting) b[3].visible=b[4].visible=isOver()||b.slice(0,3).every(v=>Math.hypot(v.x-camera.position.x,v.z-camera.position.z)>5); }
+  if(theme!=='neon') return;
+  if(!lite){ const p=snow.geometry.attributes.position;
+  for(let i=0;i<p.count;i++){ let y=p.getY(i)-dt*(1.2+(i%5)*.25); if(y<0) y=26; p.setY(i,y); p.setX(i,p.getX(i)+Math.sin(t*.7+i)*dt*.3); }
+  p.needsUpdate=true; }
+  neon.children.forEach(o=>{ if(o.userData.spin) o.rotation.y+=dt*o.userData.spin; });
+  for(const [o,g] of neonDecor) g.visible=o.visible;
+  for(const o of nearHide){ if(lite&&o.isSprite){ o.visible=false; continue; } const dx=o.position.x-camera.position.x, dz=o.position.z-camera.position.z; o.visible = isOver() || dx*dx+dz*dz>20; }
+}
+let startTheme='party'; try{ startTheme=localStorage.getItem('mono-party-theme')||'party'; }catch(e){}
+applyTheme(THEMES.includes(startTheme)?startTheme:'party');
+$('#theme').onclick=()=>{ const f=$('#fade'); f.classList.add('on'); setTimeout(()=>{ applyTheme(THEMES[(THEMES.indexOf(theme)+1)%3]); f.classList.remove('on'); },260); };
+
+/* ---------- 特效開關（教室電腦用省電模式）---------- */
+const grassMesh=scene.children.find(o=>o.isInstancedMesh && o.geometry.type==='ConeGeometry');
+const glowBits=neon.children.filter(o=>o.isPoints||o.isSprite);
+function applyLite(on){
+  lite=on;
+  document.documentElement.classList.toggle('lite',on);
+  renderer.setPixelRatio(on ? Math.min(devicePixelRatio,1)*.75 : Math.min(devicePixelRatio,2));
+  renderer.setSize(innerWidth,innerHeight);
+  renderer.shadowMap.enabled=!on; sun.castShadow=!on;
+  scene.traverse(o=>{ if(o.material){ (Array.isArray(o.material)?o.material:[o.material]).forEach(m=>m.needsUpdate=true); } });
+  if(grassMesh) grassMesh.visible=!on;
+  glowBits.forEach(o=>o.visible=!on);   // 飄雪、燈泡光暈
+  $('#lite').textContent = on ? '🐢 特效：關' : '✨ 特效：開';
+  try{ localStorage.setItem('mono-quiz-lite', on?'1':'0'); }catch(e){}
+}
+let startLite=false; try{ const q=new URLSearchParams(location.search).get('lite'); startLite = q!==null ? q!=='0' : localStorage.getItem('mono-quiz-lite')==='1'; }catch(e){}
+applyLite(startLite);
+$('#lite').onclick=()=>applyLite(!lite);
+
+/* ---------- loop ---------- */
+addEventListener('resize',()=>{ renderer.setSize(innerWidth,innerHeight); camera.aspect=innerWidth/innerHeight; camera.updateProjectionMatrix(); });
+camera.aspect=innerWidth/innerHeight; camera.updateProjectionMatrix();
+const clock=new THREE.Clock();
+let lastDraw=0;
+function frame(now){
+  requestAnimationFrame(frame);
+  // 省電模式：每秒最多畫 24 張；題目視窗打開時地圖停著不畫
+  if(lite){ if(quiz.isOpen || now-lastDraw<41) return; lastDraw=now; }
+  const dt=Math.min(clock.getDelta(),lite?.1:.05), t=clock.elapsedTime;
+  computeCam();
+  const k=1-Math.exp(-dt*(isOver()?2.5:4));
+  camPos.lerp(wantPos,k); camLook.lerp(wantLook,k);
+  camera.position.copy(camPos); camera.lookAt(camLook);
+  const fn=isOver()?85:38, ff=isOver()?170:95; scene.fog.near+=(fn-scene.fog.near)*k; scene.fog.far+=(ff-scene.fog.far)*k;
+  blades.rotation.z+=dt*.8; updateTheme(dt,t);
+  clouds.forEach((c,i)=>{ c.position.x+=dt*(.4+i*.05); if(c.position.x>70) c.position.x=-70; });
+  players.forEach((p,i)=>{ if(!busy||i!==turn){ const b=p.tok.userData.body; b.position.y=Math.abs(Math.sin(t*2+i))*.05; } });
+  // hide decor that sits right in front of the lens so it never blocks the board
+  for(const o of decor){ const dx=o.position.x-camera.position.x, dz=o.position.z-camera.position.z; o.visible = isOver() || dx*dx+dz*dz>16; }
+  renderer.render(scene,camera);
+}
+setup(); refreshHUD(); requestAnimationFrame(frame);
+window.__game={get players(){return players},PLAY,CARDS,draw,tiles,quiz,showAwards,view:v=>view=v,get busy(){return busy}};
+</script>
+</body>
+</html>
