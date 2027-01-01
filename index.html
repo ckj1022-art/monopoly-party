@@ -48,7 +48,8 @@ body.qz-on #hud-bot button,body.qz-on #row2 button{pointer-events:none}
 .qz-card.in{animation:qzin .35s cubic-bezier(.2,1.6,.4,1)}
 @keyframes qzin{from{transform:scale(.75);opacity:0}}
 .band{padding:12px 22px;color:#fff;font-weight:900;font-size:clamp(20px,2.6vw,34px);display:flex;align-items:center;gap:12px;background:var(--qc);position:sticky;top:0;z-index:2}
-.band .redo{margin-left:auto;background:rgba(255,255,255,.95);color:var(--ink);border-radius:999px;padding:8px 16px;font-size:16px;font-weight:800;min-height:44px;white-space:nowrap}
+.band .mus{margin-left:auto}
+.band .redo{background:rgba(255,255,255,.95);color:var(--ink);border-radius:999px;padding:8px 16px;font-size:16px;font-weight:800;min-height:44px;white-space:nowrap}
 .bd{padding:18px 26px 24px;text-align:center}
 .who{display:inline-flex;align-items:center;gap:8px;font-size:clamp(16px,1.9vw,24px);font-weight:800;padding:4px 16px;border-radius:999px;background:color-mix(in srgb,var(--tc,#888) 18%,#fff)}
 .who i{width:16px;height:16px;border-radius:50%;background:var(--tc)}
@@ -107,7 +108,7 @@ body.qz-on #hud-bot button,body.qz-on #row2 button{pointer-events:none}
   #teams{display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));gap:6px}
   .pl{padding:5px 8px;gap:6px;border-radius:12px}.pl .dot{width:24px;height:24px;font-size:13px}.pl .nm{font-size:13px}.pl .mn{font-size:16px}.pl .pt{display:none}
   #tip{transform:none;font-size:15px;padding:8px 12px}#hud-bot{gap:8px;padding:0 8px 14px}#roll{padding:16px 20px}#die{min-width:58px;height:58px;font-size:32px}
-  .side{padding:10px 8px;font-size:13px}#tools{width:92px}.bd{padding:14px 14px 18px}.band{padding:10px 14px}.photos{gap:8px}
+  .side{padding:10px 8px;font-size:13px}#tools{width:92px}.bd{padding:14px 14px 18px}.band{padding:10px 12px;gap:6px;font-size:18px}.band .redo{padding:8px 10px;font-size:13px}.photos{gap:8px}
 }
 html.lite *{animation-duration:.01s!important;transition-duration:.01s!important}
 </style>
@@ -116,7 +117,7 @@ html.lite *{animation-duration:.01s!important;transition-duration:.01s!important
 <div id="top">
   <div id="teams"></div>
   <div id="row2"><div id="tip" role="status"></div>
-    <div id="tools"><button id="theme" class="side"></button><button id="lite" class="side"></button><button id="rules" class="side">📖 玩法</button></div></div>
+    <div id="tools"><button id="theme" class="side"></button><button id="lite" class="side"></button><button class="side mus"></button><button id="rules" class="side">📖 玩法</button></div></div>
 </div>
 <div id="fade"></div>
 <div id="hud-bot">
@@ -480,8 +481,60 @@ const Sound=(()=>{ let ac=null;
     card:()=>[440,554,659,880].forEach((f,i)=>tone(f,.12,'sine',.12,i*.06)),
     buzz:()=>{ tone(988,.18,'square',.1); tone(988,.35,'square',.1,.22); },
     goal:()=>[523,659,784,1047,784,1047,1319].forEach((f,i)=>tone(f,.22,'triangle',.15,i*.11)) };
-  return { unlock, play:n=>{ unlock(); SFX[n]&&SFX[n](); } };
+  return { unlock, ctx:()=>ac, play:n=>{ unlock(); SFX[n]&&SFX[n](); } };
 })();
+/* ---------- 背景音樂：全部原創，用程式即時演奏，沒有音檔也不用網路 ----------
+   每個小節 8 個音（. 是休止），用「|」分小節；chords 是每小節的和弦。 */
+const TUNES={
+  map1:{bpm:132, lead:'square', chords:'C G Am F C G F G F G Em Am Dm G C C', melody:
+    'E5 . G5 E5 C5 . E5 .|D5 . B4 D5 G5 . . .|C5 . E5 C5 A4 . C5 .|A4 C5 F5 . E5 D5 C5 .|E5 . G5 E5 C5 . E5 G5|D5 . G5 . B5 A5 G5 .|A5 . F5 A5 G5 F5 E5 D5|D5 E5 D5 B4 G4 . . .|'+
+    'A5 . A5 G5 F5 . A5 .|B5 . B5 A5 G5 . B5 .|G5 . E5 G5 B5 . G5 .|A5 G5 E5 C5 A4 . . .|D5 F5 A5 F5 D5 . F5 .|G5 F5 D5 B4 G4 . B4 .|C5 E5 G5 E5 C6 . G5 .|C6 . C6 . C6 . . .'},
+  map2:{bpm:122, lead:'triangle', chords:'F Bb C F Dm Bb C F', melody:
+    'F5 . A5 . C6 . A5 .|Bb5 . A5 G5 F5 . D5 .|E5 . G5 . Bb5 . G5 .|A5 . G5 F5 C5 . . .|D5 . F5 . A5 . F5 .|D5 F5 Bb5 . A5 G5 F5 .|G5 A5 G5 E5 C5 . E5 .|F5 . F5 . F5 . . .'},
+  play:{bpm:112, lead:'sine', soft:true, chords:'C Am Dm G C Am F G', melody:
+    'C5 . . E5 . G5 . .|A4 . . C5 . E5 . .|D5 . F5 . E5 . D5 .|B4 . D5 . G4 . . .|E5 . . G5 . E5 . .|C5 . . A4 . C5 . .|F5 . A5 . G5 . F5 .|G5 . B4 . D5 . . .'},
+  award:{bpm:144, lead:'square', chords:'C F G C Am F G C', melody:
+    'C5 C5 C5 E5 G5 . E5 G5|A5 . A5 C6 A5 . F5 .|G5 G5 G5 B5 D6 . B5 G5|C6 . G5 . E5 . C5 .|A5 . C6 . E6 . C6 .|F5 A5 C6 . A5 . F5 .|G5 A5 B5 C6 D6 . B5 .|C6 . C6 . C6 . . .'},
+};
+const SEMI={C:0,D:2,E:4,F:5,G:7,A:9,B:11};
+const freq=(name,oct)=>440*2**((SEMI[name[0]]+(name[1]==='b'?-1:0)+(oct+1)*12-69)/12);
+const chordTones=c=>{ const minor=c.endsWith('m'), root=minor?c.slice(0,-1):c, f=freq(root,3); return [f,f*2**((minor?3:4)/12),f*2**(7/12)]; };
+for(const t of Object.values(TUNES)){ t.chords=t.chords.split(' '); t.notes=t.melody.split('|').flatMap(b=>b.split(' ')).map(n=>n==='.'?0:freq(n,+n.slice(-1))); t.len=60/t.bpm/2; }
+let noiseBuf=null;
+function playStep(ac,out,t,i,at){   // one eighth note of every instrument
+  const beat=i%8, tones=chordTones(t.chords[Math.floor(i/8)]);
+  const tone=(type,f,d,v,slide)=>{ const o=ac.createOscillator(), g=ac.createGain(); o.type=type; o.frequency.setValueAtTime(f,at); if(slide) o.frequency.exponentialRampToValueAtTime(slide,at+d);
+    g.gain.setValueAtTime(.0001,at); g.gain.linearRampToValueAtTime(v,at+.008); g.gain.exponentialRampToValueAtTime(.0005,at+d); o.connect(g).connect(out); o.start(at); o.stop(at+d+.02); };
+  const hiss=(d,v,hz)=>{ if(!noiseBuf||noiseBuf.sampleRate!==ac.sampleRate){ noiseBuf=ac.createBuffer(1,ac.sampleRate*.2,ac.sampleRate); const a=noiseBuf.getChannelData(0); for(let k=0;k<a.length;k++) a[k]=Math.random()*2-1; }
+    const s=ac.createBufferSource(), f=ac.createBiquadFilter(), g=ac.createGain(); s.buffer=noiseBuf; f.type='highpass'; f.frequency.value=hz; g.gain.setValueAtTime(v,at); g.gain.exponentialRampToValueAtTime(.0005,at+d); s.connect(f).connect(g).connect(out); s.start(at); s.stop(at+d); };
+  const n=t.notes[i];
+  if(n){ tone(t.lead,n,.26,t.lead==='square'?.1:.24); tone('sine',n*2,.16,.06); }   // 主旋律＋鈴鐺泛音
+  if(beat%4===0) tone('triangle',(beat?tones[2]:tones[0])/2,.3,.34);                  // 低音：蹦—恰—
+  if(beat%4===2) tones.forEach(f=>tone('triangle',f*2,.12,t.soft?.05:.08));           // 反拍和弦
+  if(!t.soft){ if(beat%4===0) tone('sine',140,.14,.4,45); if(beat===2||beat===6) hiss(.09,.16,1800); }
+  hiss(.035,beat%2?.05:.025,7000);
+}
+const Music=(()=>{
+  const LEVELS=[['大',.9],['小',.3],['關',0]], MAPS=['map1','map2'];
+  let lv=0, mood='map', hush=false, ac=null, master=null, bus=null, timer=0, tune=null, step=0, next=0, mapNo=0, loops=0;
+  try{ const s=localStorage.getItem('mono-party-music'); if(s) lv=Math.min(2,Math.max(0,+s||0)); }catch(e){}
+  const level=()=>{ if(master) master.gain.setTargetAtTime(hush?0:LEVELS[lv][1]*(mood==='play'?.7:1),ac.currentTime,.12); };
+  const swap=()=>{ if(!ac) return; if(bus){ const old=bus; old.gain.setTargetAtTime(0,ac.currentTime,.06); setTimeout(()=>old.disconnect(),500); }
+    bus=ac.createGain(); bus.connect(master); tune=TUNES[mood==='map'?MAPS[mapNo%2]:mood]; step=0; loops=0; next=ac.currentTime+.15; };
+  const tick=()=>{ if(!tune||ac.state!=='running') return; if(next<ac.currentTime-.2) next=ac.currentTime+.05;
+    while(next<ac.currentTime+.3){ if(lv<2&&!hush) playStep(ac,bus,tune,step,next); next+=tune.len; if(++step>=tune.notes.length){ step=0; if(mood==='map'&&++loops>=2){ mapNo++; loops=0; tune=TUNES[MAPS[mapNo%2]]; } } } };
+  const label=()=>{ document.querySelectorAll('.mus').forEach(b=>{ b.textContent=`${lv===2?'🔇':'🎵'} 音樂：${LEVELS[lv][0]}`; }); };
+  return {
+    start(){ ac=Sound.ctx(); if(!ac||timer) return; master=ac.createGain(); master.gain.value=0; master.connect(ac.createDynamicsCompressor()).connect(ac.destination); swap(); level(); timer=setInterval(tick,80); },
+    mood(m,quiet=false){ const changed=m!==mood; mood=m; hush=quiet; if(changed) swap(); level(); },
+    next(){ lv=(lv+1)%3; level(); label(); try{ localStorage.setItem('mono-party-music',lv); }catch(e){} },
+    label, get state(){ return {lv,mood,hush,step,running:!!timer&&ac.state}; } };
+})();
+// 瀏覽器要先有人點一下才准出聲
+for(const ev of ['pointerdown','keydown']) addEventListener(ev,()=>{ Sound.unlock(); Music.start(); });
+addEventListener('click',e=>{ if(e.target.closest('.mus')) Music.next(); });
+document.addEventListener('visibilitychange',()=>{ const a=Sound.ctx(); if(a&&Music.state.running) document.hidden?a.suspend():a.resume(); });
+
 function confetti(n=60){
   if(lite) n=Math.round(n/5);
   const cols=['#ff7a2f','#2bb24c','#2f72e0','#ffc61a','#ef5da8','#8452e0'];
@@ -505,11 +558,11 @@ const photo=(s,named=true)=>`<div class="photo"><img src="${s.src}" alt="${s.nam
 const qz=$('#qz'), qc=$('#qzc');
 const quiz={ isOpen:false,
   show(color,html){ stopTimer(); qc.style.setProperty('--qc',color); qc.innerHTML=html; qc.classList.remove('in'); void qc.offsetWidth; qc.classList.add('in'); qc.scrollTop=0;
-    qz.classList.add('open'); document.body.classList.add('qz-on'); this.isOpen=true; },
+    Music.label(); qz.classList.add('open'); document.body.classList.add('qz-on'); this.isOpen=true; },
   close(){ stopTimer(); qz.classList.remove('open'); document.body.classList.remove('qz-on'); this.isOpen=false; } };
 // resolves with the data-v of whichever button gets clicked
 const choose=(root=qc)=>new Promise(res=>{ const h=e=>{ const b=e.target.closest('[data-v]'); if(!b||b.disabled||!root.contains(b)) return; qc.removeEventListener('click',h); res(b.dataset.v); }; qc.addEventListener('click',h); });
-const band=(cat,redo=true)=>`<div class="band"><span>${CAT[cat].icon}</span><span>${CAT[cat].name}</span>${redo?'<button class="redo" data-v="redo">🔄 換一題</button>':''}</div>`;
+const band=(cat,redo=true)=>`<div class="band"><span>${CAT[cat].icon}</span><span>${CAT[cat].name}</span><button class="redo mus"></button>${redo?'<button class="redo" data-v="redo">🔄 換一題</button>':''}</div>`;
 const who=(p,extra='')=>`<div class="who" style="--tc:${p.color}"><i></i>${esc(p.name)}${extra}</div>`;
 const JUDGE=`<div class="acts"><button class="hot" data-v="30">🌟 超級讚<small>+30</small></button><button class="go" data-v="20">👍 過關<small>+20</small></button><button data-v="5">💪 再加油<small>參加獎 +5</small></button></div>`;
 // 有用座號抽籤時，直接抽出代表的座號
@@ -534,7 +587,7 @@ const PLAY={
     const v=await choose(); if(v==='redo') return v;
     const ok=+v===ans, pts=ok?20:5;
     qc.querySelectorAll('.opts button').forEach(b=>{ b.disabled=true; if(+b.dataset.v===ans) b.classList.add('right'); else if(b.dataset.v===v) b.classList.add('wrong'); });
-    qc.querySelector('.redo').remove();
+    qc.querySelector('.redo[data-v]').remove();
     if(!ok) Sound.play('bad'); award(p,pts);
     qc.querySelector('.end').innerHTML=`<div class="res">${ok?'🎉 答對了！+20':'😆 差一點！參加獎 +5'}</div><div class="how">${after}</div><div class="acts"><button class="go" data-v="ok">換下一組</button></div>`;
     qc.querySelector('.end').scrollIntoView({block:'end'});
@@ -553,13 +606,13 @@ const PLAY={
     award(players[+await choose()],10); addScore(p,5);
   },
   async mission(p){
-    const [t,sec]=CARDS.mission[draw('mission')];
+    const [t,sec,quiet]=CARDS.mission[draw('mission')]; Music.mood('play',!!quiet);
     quiz.show(CAT.mission.c,`${band('mission')}<div class="bd">${who(p,' 全組上場！')}<div class="q">${t}</div>${timerBtn(sec)}${JUDGE}</div>`);
     const v=await choose(); if(v==='redo') return v; award(p,+v);
   },
   pose:p=>copyCat(p,'pose'), face:p=>copyCat(p,'face'),
   async all(){
-    const [t,sec,kind]=CARDS.all[draw('all')], s=kind&&shot(kind,draw(kind));
+    const [t,sec,kind]=CARDS.all[draw('all')], s=(kind==='pose'||kind==='face')&&shot(kind,draw(kind)); Music.mood('play',kind==='quiet');
     quiz.show(CAT.all.c,`${band('all')}<div class="bd"><div class="${s?'split':''}">${s?`<div class="photos">${photo(s)}</div>`:''}<div><div class="${s?'how':'q'}">${t}</div>${timerBtn(sec)}
       <div class="how">裁判點選贏的組（可以選很多組），每組 +20，其他組 +5</div>
       <div class="acts">${players.map((x,i)=>`<button class="pick" aria-pressed="false" style="--c:${x.color}" data-t="${i}">${x.icon} ${esc(x.name)}</button>`).join('')}</div>
@@ -649,8 +702,8 @@ async function doTurn(){
     await spinDie(n); tip(`${p.name} 骰到 ${n}！`); await wait(350);
     await walk(p,n);
     const t=tiles[p.pos-1]; await tileTriggerAnim(t);
-    let r; do{ r=await PLAY[t.cat](p); }while(r==='redo');
-    quiz.close(); await wait(500);
+    Music.mood('play'); let r; do{ r=await PLAY[t.cat](p); }while(r==='redo');
+    quiz.close(); Music.mood('map'); await wait(500);
     if(r!=='again') break;
     tip(`${p.name} 再骰一次！`); await wait(600);
   }
@@ -660,7 +713,7 @@ async function rollDice(){
   if(busy||quiz.isOpen) return;
   busy=true; $('#roll').disabled=true; Sound.unlock();
   try{ await doTurn(); }catch(e){ console.error(e); }
-  quiz.close();
+  quiz.close(); Music.mood('map');
   turn++; if(turn>=players.length){ turn=0; round++; }
   busy=false; $('#roll').disabled=false; save(); startTurn();
   if(rounds && round>rounds) showAwards();
@@ -711,10 +764,10 @@ function setup(){
 const TITLES=['表情管理大師獎','最會搞笑獎','合作無間獎','活力爆表獎','笑聲最大獎','可愛到犯規獎'];
 async function showAwards(){
   const t=shuffle(TITLES), list=[...players].sort((a,b)=>b.score-a.score), rank=p=>list.filter(x=>x.score>p.score).length;
-  Sound.play('goal'); confetti(150);
+  Music.mood('award'); Sound.play('goal'); confetti(150);
   quiz.show('#f2842c',`<div class="band">🏆 頒獎典禮</div><div class="bd"><div class="rank">${list.map((p,i)=>`<div style="--c:${p.color}"><span>${['🥇','🥈','🥉'][rank(p)]||'🎖️'}</span><span class="t">${p.icon} ${esc(p.name)}<small>${rank(p)===0?'派對之王':t[i%t.length]}</small></span><span>⭐ ${p.score}</span></div>`).join('')}</div>
     <div class="how">全班一起合照，擺出最搞笑的表情！📸</div><div class="acts"><button data-v="more">繼續玩</button><button class="go" data-v="new">重新分組再玩</button></div></div>`);
-  const v=await choose();
+  const v=await choose(); Music.mood('map');
   if(v==='new'){ try{ localStorage.removeItem(KEY); }catch(e){} setup(); } else { if(rounds&&round>rounds) rounds=0; quiz.close(); save(); startTurn(); }
 }
 $('#award').onclick=()=>{ if(!busy&&!quiz.isOpen) showAwards(); };
@@ -955,7 +1008,7 @@ function frame(now){
   renderer.render(scene,camera);
 }
 setup(); refreshHUD(); requestAnimationFrame(frame);
-window.__game={get players(){return players},PLAY,CARDS,draw,tiles,quiz,showAwards,view:v=>view=v,get busy(){return busy}};
+window.__game={Music,TUNES,playStep,get players(){return players},PLAY,CARDS,draw,tiles,quiz,showAwards,view:v=>view=v,get busy(){return busy}};
 </script>
 </body>
 </html>
