@@ -100,6 +100,12 @@ body.qz-on #hud-bot button,body.qz-on #row2 button{pointer-events:none}
 .line{display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-weight:700;font-size:17px}
 .line button{background:#ffc61a;border-radius:14px;padding:10px 18px;font-weight:900;min-height:48px}
 .check{display:flex;gap:10px;align-items:center;font-weight:700;font-size:17px}.check input{width:24px;height:24px}
+.edl{display:grid;gap:8px;margin:14px 0}.edl div{display:flex;gap:8px;align-items:center;background:#f1edf8;border-radius:14px;padding:10px 12px}.edl span{flex:1;min-width:0;font-weight:800;font-size:18px;overflow-wrap:anywhere}.edl small{display:block;color:#5b5570;font-size:15px}.edl .off span{opacity:.5;text-decoration:line-through}
+.edl button{background:#fff;border-radius:12px;padding:8px 14px;font-weight:800;min-height:44px;white-space:nowrap}.edl .sure{background:#c62828;color:#fff}.edl p,.setup details p{font-size:16px;margin:8px 0}
+.setup details{margin-top:14px;border-top:2px solid #e6e0f0;padding-top:10px}.setup summary{font-weight:900;font-size:18px;cursor:pointer;min-height:44px;padding:8px 0}
+.setup textarea{width:100%;border:2px solid #cfc7e0;border-radius:12px;padding:8px 10px;font:inherit;font-size:18px;font-weight:700;color:inherit;background:#fff;resize:vertical}.setup #edtext{font-size:14px;font-weight:400}
+.fld{display:block;font-weight:900;font-size:18px;margin-bottom:14px}.fld input,.fld textarea{display:block;width:100%;margin-top:6px}
+.opt{display:flex;gap:10px;align-items:center;margin-bottom:8px}.opt [type=radio]{width:28px;height:28px;flex:none}.opt [type=text]{flex:1}
 .rank{display:grid;gap:10px;margin:14px 0}
 .rank div{display:flex;align-items:center;gap:14px;padding:12px 18px;border-radius:18px;background:color-mix(in srgb,var(--c) 22%,#fff);font-weight:900;font-size:clamp(18px,2.3vw,30px);text-align:left}
 .rank .t{flex:1;min-width:0}.rank small{display:block;font-size:.65em;color:#5b5570}
@@ -117,7 +123,7 @@ html.lite *{animation-duration:.01s!important;transition-duration:.01s!important
 <div id="top">
   <div id="teams"></div>
   <div id="row2"><div id="tip" role="status"></div>
-    <div id="tools"><button id="theme" class="side"></button><button id="lite" class="side"></button><button class="side mus"></button><button id="rules" class="side">📖 玩法</button></div></div>
+    <div id="tools"><button id="theme" class="side"></button><button id="lite" class="side"></button><button class="side mus"></button><button id="edit" class="side">✏️ 自訂題目</button><button id="rules" class="side">📖 玩法</button></div></div>
 </div>
 <div id="fade"></div>
 <div id="hud-bot">
@@ -680,8 +686,9 @@ const POSE_NAMES=['跳起來大叫','彎腰扶膝蓋','後仰下腰','單腳抱�
 const FACE_NAMES=['比YA眨眼','捧臉害羞笑','嚇一大跳','快要哭了','生氣嘟嘴','哈哈大笑','眨眼吐舌','打哈欠','嗯想一想','好感動','得意歪頭笑','超級期待','翻白眼','完蛋了！','瞇眼微笑','扮鬼臉','嘟嘴賣萌','害羞偷笑','頭好痛','鼓臉頰'];
 const HARD=[2,4,6,15];   // 下腰、飛躍劈腿、單手撐地、倒立：教室裡容易受傷，預設不出現
 let decks={}, hard=false;
-const allowed=key=>key==='pose' ? POSE_NAMES.map((_,i)=>i).filter(i=>hard||!HARD.includes(i)) : key==='face' ? FACE_NAMES.map((_,i)=>i) : CARDS[key].map((_,i)=>i);
-function draw(key){ const ok=allowed(key); let d=(decks[key]||[]).filter(i=>ok.includes(i)); if(!d.length) d=shuffle(ok); decks[key]=d; return d.pop(); }
+const allowed=key=>key==='pose' ? POSE_NAMES.map((_,i)=>i).filter(i=>hard||!HARD.includes(i)) : key==='face' ? FACE_NAMES.map((_,i)=>i) : KINDS[key] ? pool(key) : CARDS[key].map((_,i)=>i);
+function draw(key){ const ok=allowed(key); let d=(decks[key]||[]).filter(i=>ok.includes(i)); if(!d.length) d=shuffle(ok); decks[key]=d;
+  const k=mine.first&&KINDS[key] ? d.reduce((a,x,i)=>typeof x==='string'?i:a,-1) : -1; return k<0 ? d.pop() : d.splice(k,1)[0]; }   // 自訂題先出
 const shot=(kind,i)=>({i, name:(kind==='pose'?POSE_NAMES:FACE_NAMES)[i], src:(kind==='pose'?window.POSE_IMG:window.FACE_IMG)[i]});
 const photo=(s,named=true)=>`<div class="photo"><img src="${s.src}" alt="${s.name}">${named?`<span>${s.name}</span>`:''}</div>`;
 
@@ -712,9 +719,9 @@ function award(p,n){ addScore(p,n); if(n>=20){ Sound.play('good'); confetti(n>=3
 /* ---------- challenges: each returns 'redo' or finishes after giving the points ---------- */
 const PLAY={
   async quiz(p){
-    const [q,opts,ans,after]=CARDS.quiz[draw('quiz')], order=shuffle(opts.map((_,i)=>i));
+    const [q,opts,ans,after]=cardOf('quiz'), order=shuffle(opts.map((_,i)=>i));
     quiz.show(CAT.quiz.c,`${band('quiz')}<div class="bd">${who(p,'，全組討論後一起選！')}<div class="q">${q}</div>
-      <div class="opts">${order.map((o,i)=>`<button data-v="${o}"><b>${'ABC'[i]}</b><span>${opts[o]}</span></button>`).join('')}</div><div class="end"></div></div>`);
+      <div class="opts">${order.map((o,i)=>`<button data-v="${o}"><b>${'ABCD'[i]}</b><span>${opts[o]}</span></button>`).join('')}</div><div class="end"></div></div>`);
     const v=await choose(); if(v==='redo') return v;
     const ok=+v===ans, pts=ok?20:5;
     qc.querySelectorAll('.opts button').forEach(b=>{ b.disabled=true; if(+b.dataset.v===ans) b.classList.add('right'); else if(b.dataset.v===v) b.classList.add('wrong'); });
@@ -725,7 +732,7 @@ const PLAY={
     await choose();
   },
   async riddle(p){
-    const [q,a]=CARDS.riddle[draw('riddle')];
+    const [q,a]=cardOf('riddle');
     quiz.show(CAT.riddle.c,`${band('riddle')}<div class="bd">${who(p,'，想到就大聲說！')}<div class="q">${q}</div>${timerBtn(20)}<div class="acts"><button class="hot" data-v="show">👀 看答案</button></div></div>`);
     if(await choose()==='redo') return 'redo';
     Sound.play('card');
@@ -737,13 +744,13 @@ const PLAY={
     award(players[+await choose()],10); addScore(p,5);
   },
   async mission(p){
-    const [t,sec,quiet]=CARDS.mission[draw('mission')]; Music.mood('play',!!quiet);
+    const [t,sec,quiet]=cardOf('mission'); Music.mood('play',!!quiet);
     quiz.show(CAT.mission.c,`${band('mission')}<div class="bd">${who(p,' 全組上場！')}<div class="q">${t}</div>${timerBtn(sec)}${JUDGE}</div>`);
     const v=await choose(); if(v==='redo') return v; award(p,+v);
   },
   pose:p=>copyCat(p,'pose'), face:p=>copyCat(p,'face'),
   async all(){
-    const [t,sec,kind]=CARDS.all[draw('all')], s=(kind==='pose'||kind==='face')&&shot(kind,draw(kind)); Music.mood('play',kind==='quiet');
+    const [t,sec,kind]=cardOf('all'), s=(kind==='pose'||kind==='face')&&shot(kind,draw(kind)); Music.mood('play',kind==='quiet');
     quiz.show(CAT.all.c,`${band('all')}<div class="bd"><div class="${s?'split':''}">${s?`<div class="photos">${photo(s)}</div>`:''}<div><div class="${s?'how':'q'}">${t}</div>${timerBtn(sec)}
       <div class="how">裁判點選贏的組（可以選很多組），每組 +20，其他組 +5</div>
       <div class="acts">${players.map((x,i)=>`<button class="pick" aria-pressed="false" style="--c:${x.color}" data-t="${i}">${x.icon} ${esc(x.name)}</button>`).join('')}</div>
@@ -863,6 +870,87 @@ function save(){ try{ localStorage.setItem(KEY,JSON.stringify({teams:players.map
 function load(){ try{ const s=JSON.parse(localStorage.getItem(KEY)); return s&&s.teams.length>=2?s:null; }catch(e){ return null; } }
 function startGame(s){ players=s.teams.map((t,i)=>({...TEAMS[i],...t})); ({turn,round,rounds,hard,decks}=s); showTokens(); quiz.close(); startTurn(); save(); }
 
+/* ---------- 老師自訂題目：存在這台電腦的瀏覽器，和原有題庫一起抽 ---------- */
+const MINE_KEY='mono-party-custom', DRAFT_KEY='mono-party-draft';
+const KINDS={quiz:'搞笑問答',riddle:'腦筋急轉彎',mission:'搞怪任務',all:'全班一起來'};
+// items：{id,type,q, opts,ans,after（問答）, a（急轉彎）, sec（任務、全班）}；off：停用的原有題目；first：自訂題優先
+let mine={items:[],off:{},first:true};
+const clean=x=>{   // also used on pasted backups, so every field is checked
+  if(!x||!KINDS[x.type]||typeof x.q!=='string'||!x.q.trim()) return null;
+  const t=(s,n=200)=>String(s??'').trim().slice(0,n), o={id:/^c[a-z0-9]+$/.test(x.id)?x.id:'c'+Math.random().toString(36).slice(2,10),type:x.type,q:t(x.q)};
+  if(x.type==='quiz'){ if(!Array.isArray(x.opts)) return null; o.opts=x.opts.slice(0,4).map(s=>t(s,60)); o.ans=Math.floor(+x.ans); o.after=t(x.after); if(o.opts.length<2||o.opts.some(s=>!s)||!(o.ans>=0&&o.ans<o.opts.length)) return null; }
+  else if(x.type==='riddle'){ o.a=t(x.a); if(!o.a) return null; }
+  else o.sec=Math.min(600,Math.max(0,Math.floor(+x.sec)||0));
+  return o; };
+const builtin=(type,i)=>Number.isInteger(i)&&i>=0&&i<CARDS[type].length;
+function readMine(s){ const d=JSON.parse(s), off={}; for(const k in KINDS) off[k]=Array.isArray(d.off?.[k])?d.off[k].filter(i=>builtin(k,i)):[]; return {items:(Array.isArray(d.items)?d.items:[]).map(clean).filter(Boolean),off,first:d.first!==false}; }
+try{ mine=readMine(localStorage.getItem(MINE_KEY)||'{}'); }catch(e){}
+function keepMine(){ try{ localStorage.setItem(MINE_KEY,JSON.stringify(mine)); return true; }catch(e){ return false; } }
+const mineOf=type=>mine.items.filter(x=>x.type===type);
+function pool(type){ const on=CARDS[type].map((_,i)=>i).filter(i=>!(mine.off[type]||[]).includes(i)), ids=[...on,...mineOf(type).map(x=>x.id)]; return ids.length?ids:CARDS[type].map((_,i)=>i); }
+function cardOf(type){   // draws one and returns it in the same shape as party-cards.js
+  const id=draw(type); if(typeof id==='number') return CARDS[type][id];
+  const x=mine.items.find(m=>m.id===id);
+  return type==='quiz'?[esc(x.q),x.opts.map(esc),x.ans,esc(x.after)]:type==='riddle'?[esc(x.q),esc(x.a)]:[esc(x.q),x.sec]; }
+function intoDeck(items){   // 遊戲玩到一半新增的題目，也要馬上抽得到
+  const put=d=>items.forEach(x=>{ if(d[x.type]&&!d[x.type].includes(x.id)) d[x.type].push(x.id); });
+  put(decks); const s=load(); if(s){ put(s.decks); try{ localStorage.setItem(KEY,JSON.stringify(s)); }catch(e){} } }
+
+let edType='quiz', edBack=null;
+function editor(back,msg=''){
+  if(back) edBack=back;
+  const list=mineOf(edType), off=mine.off[edType]||(mine.off[edType]=[]), all=CARDS[edType];
+  quiz.show('#2f72e0',`<div class="band">✏️ 自訂題目<button class="redo" id="edx" style="margin-left:auto">完成</button></div><div class="bd setup">
+    <div class="seg" id="edt">${Object.entries(KINDS).map(([k,l])=>`<button data-k="${k}" aria-pressed="${k===edType}">${CAT[k].icon} ${l}（${mineOf(k).length}）</button>`).join('')}</div>
+    <div class="line" role="status" style="min-height:1.6em;margin:8px 0">${esc(msg)}</div>
+    <div class="line"><button id="edadd">＋ 新增${KINDS[edType]}</button></div>
+    <div class="edl">${list.map(x=>`<div><span>${esc(x.q)}<small>${esc(x.type==='quiz'?'正解：'+x.opts[x.ans]:x.type==='riddle'?'答案：'+x.a:x.sec?`倒數 ${x.sec} 秒`:'不倒數')}</small></span><button data-edit="${x.id}">修改</button><button data-del="${x.id}">刪除</button></div>`).join('')||'<p>這一類還沒有自己的題目，按上面的按鈕新增。</p>'}</div>
+    <label class="check"><input type="checkbox" id="edfirst" ${mine.first?'checked':''}> 我的題目優先出現</label>
+    <details><summary>原有題目（${all.length-off.length}／${all.length} 題使用中）</summary><div class="line"><button id="edall">${off.length<all.length?'全部停用，只用我的題目':'全部恢復'}</button></div>
+      <div class="edl">${all.map((c,i)=>`<div class="${off.includes(i)?'off':''}"><span>${c[0]}</span><button data-off="${i}">${off.includes(i)?'恢復':'停用'}</button></div>`).join('')}</div></details>
+    <details><summary>搬到另一台電腦（備份）</summary><p>題目只存在這台電腦的這個瀏覽器。要換電腦時，複製下面的文字，到另一台電腦貼上，再按「匯入」。</p>
+      <textarea id="edtext" rows="4" aria-label="題目備份文字" spellcheck="false">${esc(JSON.stringify(mine))}</textarea><div class="line"><button id="edcopy">複製</button><button id="edin">匯入</button><span id="edmsg" role="status"></span></div></details></div>`);
+  $('#edx').onclick=()=>edBack();
+  $('#edt').onclick=e=>{ const b=e.target.closest('button'); if(b){ edType=b.dataset.k; editor(); } };
+  $('#edadd').onclick=()=>editForm();
+  $('#edfirst').onchange=e=>{ mine.first=e.target.checked; keepMine(); };
+  $('#edall').onclick=()=>{ mine.off[edType]=off.length<all.length?all.map((_,i)=>i):[]; keepMine(); editor(null,mine.off[edType].length?(list.length?'原有題目已全部停用。':'已全部停用，但你還沒有自己的題目，遊戲會先用原有題目。'):'原有題目已全部恢復。'); };
+  qc.querySelectorAll('.edl').forEach(l=>l.onclick=e=>{ const b=e.target.closest('button'); if(!b) return; const {edit,del}=b.dataset;
+    if(edit) editForm(mine.items.find(x=>x.id===edit));
+    else if(del){ if(!b.classList.contains('sure')){ b.classList.add('sure'); b.textContent='確定刪除？'; return; } mine.items=mine.items.filter(x=>x.id!==del); editor(null,keepMine()?'已刪除。':'刪除了，但瀏覽器不讓我存檔。'); }
+    else { const i=+b.dataset.off, on=off.includes(i); on?off.splice(off.indexOf(i),1):off.push(i); keepMine(); b.textContent=on?'停用':'恢復'; b.parentNode.classList.toggle('off',!on); b.closest('details').querySelector('summary').textContent=`原有題目（${all.length-off.length}／${all.length} 題使用中）`; } });
+  $('#edcopy').onclick=async()=>{ const t=$('#edtext'); t.value=JSON.stringify(mine); t.select(); let ok=false; try{ await navigator.clipboard.writeText(t.value); ok=true; }catch(e){ try{ ok=document.execCommand('copy'); }catch(_){} } $('#edmsg').textContent=ok?'複製好了。':'請按 Ctrl+C 複製選起來的文字。'; };
+  $('#edin').onclick=()=>{ let d; try{ d=readMine($('#edtext').value); }catch(e){ $('#edmsg').textContent='看不懂這段文字，請確認有完整貼上。'; return; }
+    const ids=new Map(mine.items.map(x=>[x.id,x])), fresh=d.items.filter(x=>!ids.has(x.id)); d.items.forEach(x=>ids.set(x.id,x));
+    mine={items:[...ids.values()],off:d.off,first:d.first}; intoDeck(fresh); editor(null,(keepMine()?'':'瀏覽器不讓我存檔，重新整理後會不見。')+`匯入完成，新增 ${fresh.length} 題。`); };
+}
+function editForm(x){
+  const type=x?x.type:edType, v=x||{opts:[]}, timed=type==='mission'||type==='all';
+  const field=(id,label,val,hint='',max=200)=>`<label class="fld">${label}<input type="text" id="${id}" maxlength="${max}" value="${esc(val??'')}" placeholder="${hint}" autocomplete="off"></label>`;
+  quiz.show(CAT[type].c,`<div class="band">${CAT[type].icon} ${x?'修改':'新增'}${KINDS[type]}</div><form class="bd setup" id="edf">
+    <label class="fld">${timed?'任務內容':'題目'}<textarea id="f-q" rows="2" maxlength="200" placeholder="${{quiz:'例如：老師最怕聽到哪一句話？',riddle:'例如：什麼門永遠關不起來？',mission:'例如：全組一起學大猩猩走路！',all:'例如：每一組派 1 位代表，比賽誰笑得最誇張！'}[type]}">${esc(v.q??'')}</textarea></label>
+    ${type==='quiz'?`<fieldset><legend>選項（點圓圈選出正解，至少填 2 個）</legend>${[0,1,2,3].map(i=>`<div class="opt"><input type="radio" name="ans" id="f-r${i}" value="${i}" aria-label="選項 ${i+1} 是正解" ${(v.ans||0)===i?'checked':''}><input type="text" id="f-o${i}" maxlength="60" aria-label="選項 ${i+1}" placeholder="選項 ${i+1}${i>1?'（可不填）':''}" value="${esc(v.opts[i]??'')}" autocomplete="off"></div>`).join('')}</fieldset>${field('f-after','公布答案時的一句話（可不填）',v.after,'例如：因為全班都會安靜三秒。')}`:''}
+    ${type==='riddle'?field('f-a','答案',v.a,'例如：球門'):''}
+    ${timed?`<label class="fld">倒數幾秒（0 是不倒數）<input type="number" id="f-sec" min="0" max="600" inputmode="numeric" value="${v.sec??20}"></label>`:''}
+    <div class="line" id="f-msg" role="alert" style="min-height:1.6em;color:#b3261e"></div>
+    <div class="acts"><button type="button" id="f-no">取消</button><button class="go" type="submit">儲存</button></div></form>`);
+  const f=$('#edf'), key=type+(x?x.id:''), val=id=>$('#'+id)?.value??'', inputs=[...f.querySelectorAll('input,textarea')];
+  const drop=()=>{ try{ localStorage.removeItem(DRAFT_KEY); }catch(e){} };
+  // 打到一半頁面重新整理，打開同一張表單會接著寫
+  try{ const d=JSON.parse(localStorage.getItem(DRAFT_KEY)); if(d&&d.key===key) inputs.forEach(e=>{ if(e.type==='radio') e.checked=d.v[e.id]===true; else if(typeof d.v[e.id]==='string') e.value=d.v[e.id]; }); }catch(e){}
+  f.oninput=()=>{ try{ localStorage.setItem(DRAFT_KEY,JSON.stringify({key,v:Object.fromEntries(inputs.map(e=>[e.id,e.type==='radio'?e.checked:e.value]))})); }catch(e){} };
+  $('#f-no').onclick=()=>{ drop(); editor(); };
+  f.onsubmit=e=>{ e.preventDefault(); const say=s=>{ $('#f-msg').textContent=s; };
+    const n={id:x?.id,type,q:val('f-q')}; if(!n.q.trim()) return say('請先填題目。');
+    if(type==='quiz'){ const o=[0,1,2,3].map(i=>val('f-o'+i).trim()), r=+f.querySelector('[name=ans]:checked').value; if(o.filter(Boolean).length<2) return say('至少要填 2 個選項。'); if(!o[r]) return say('正解那一格還沒填字。'); n.opts=o.filter(Boolean); n.ans=o.slice(0,r).filter(Boolean).length; n.after=val('f-after'); }
+    if(type==='riddle'){ n.a=val('f-a'); if(!n.a.trim()) return say('請填答案。'); }
+    if(timed) n.sec=val('f-sec');
+    const c=clean(n); if(!c) return say('這題存不起來，請檢查每一格。');
+    if(x) mine.items=mine.items.map(m=>m.id===x.id?c:m); else { mine.items.push(c); intoDeck([c]); }
+    const ok=keepMine(); drop(); editor(null,ok?(x?'改好了。':'新增好了，遊戲裡會抽到這一題。'):'加進去了，但瀏覽器不讓我存檔，重新整理後會不見。'); };
+  $('#f-q').focus();
+}
+
 /* ---------- setup ---------- */
 const cfg={n:4,rounds:5,names:TEAMS.map(t=>t.name),seats:[],size:'',absent:''};
 function setup(){
@@ -873,7 +961,7 @@ function setup(){
     <fieldset><legend>用座號抽籤分組（不用也可以）</legend><div class="line"><label>全班到 <input type="number" id="size" min="2" max="60" inputmode="numeric" style="width:84px"> 號</label><label>沒來的座號 <input type="text" id="absent" placeholder="例如 3、12" style="width:140px"></label><button id="lot">🎲 抽籤分組</button></div><div class="line" id="msg" role="status" style="margin-top:6px"></div></fieldset>
     <fieldset><legend>每組玩幾輪？</legend><div class="seg" id="sr">${[[3,'3 輪'],[5,'5 輪'],[8,'8 輪'],[0,'不限，自己喊停']].map(([v,l])=>`<button data-n="${v}">${l}</button>`).join('')}</div></fieldset>
     <label class="check"><input type="checkbox" id="hard"> 加入高難度動作（下腰、倒立、飛躍劈腿、單手撐地，需要墊子和大人保護）</label>
-    <div class="acts"><button class="go" id="start">開始同樂會！</button></div></div>`);
+    <div class="acts"><button type="button" id="edopen">✏️ 自訂題目</button><button class="go" id="start">開始同樂會！</button></div></div>`);
   const press=(box,v)=>box.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.n===v));
   const names=()=>{ $('#names').innerHTML=TEAMS.slice(0,cfg.n).map((t,i)=>`<label style="--c:${t.color}"><span>${t.icon}</span><input type="text" maxlength="10" data-i="${i}" aria-label="第 ${i+1} 組組名" value="${esc(cfg.names[i])}">${cfg.seats[i]?`<div class="seats">座號 ${cfg.seats[i].join('、')}</div>`:''}</label>`).join(''); };
   press($('#sn'),cfg.n); press($('#sr'),cfg.rounds); names(); $('#size').value=cfg.size; $('#absent').value=cfg.absent; $('#hard').checked=hard;
@@ -886,6 +974,7 @@ function setup(){
     if(all.length<cfg.n){ $('#msg').textContent='請先填全班最大的座號，人數要比組數多。'; return; }
     cfg.seats=Array.from({length:cfg.n},()=>[]); shuffle(all).forEach((s,i)=>cfg.seats[i%cfg.n].push(s)); cfg.seats.forEach(a=>a.sort((x,y)=>x-y));
     Sound.play('card'); names(); $('#msg').textContent=`抽好了，共 ${all.length} 人。不滿意可以再抽一次。`; };
+  $('#edopen').onclick=()=>{ hard=$('#hard').checked; editor(setup); };
   if(old) $('#resume').onclick=()=>{ Sound.unlock(); startGame(old); };
   $('#start').onclick=()=>{ Sound.play('goal'); hard=$('#hard').checked;
     startGame({teams:TEAMS.slice(0,cfg.n).map((t,i)=>({name:cfg.names[i].trim()||t.name,score:0,laps:0,pos:30,seats:cfg.seats[i]||[]})),turn:0,round:1,rounds:cfg.rounds,hard,decks:{}}); };
@@ -903,11 +992,12 @@ async function showAwards(){
 }
 $('#award').onclick=()=>{ if(!busy&&!quiz.isOpen) showAwards(); };
 $('#rules').onclick=async()=>{ if(busy||quiz.isOpen) return;
-  quiz.show('#2f72e0',`<div class="band">📖 怎麼玩</div><div class="bd"><ol class="rules"><li>各組輪流擲骰子，走到哪一格就玩那一格的挑戰。</li><li>老師或主持人當裁判，按按鈕給分：超級讚 +30、過關 +20、沒過也有參加獎 +5。</li><li>🎉 全班一起來：每一組都能搶分！跑完一圈再 +${LAP_BONUS}。</li><li>題目不適合就按「換一題」。分數按錯了，點上面的組名就能調整。</li><li>玩完設定的輪數會自動頒獎，也可以隨時按「頒獎」。</li></ol><div class="acts"><button class="go" data-v="ok">知道了！</button><button data-v="new">重新分組</button></div></div>`);
+  quiz.show('#2f72e0',`<div class="band">📖 怎麼玩</div><div class="bd"><ol class="rules"><li>各組輪流擲骰子，走到哪一格就玩那一格的挑戰。</li><li>老師或主持人當裁判，按按鈕給分：超級讚 +30、過關 +20、沒過也有參加獎 +5。</li><li>🎉 全班一起來：每一組都能搶分！跑完一圈再 +${LAP_BONUS}。</li><li>題目不適合就按「換一題」。想加自己的題目，按「✏️ 自訂題目」。分數按錯了，點上面的組名就能調整。</li><li>玩完設定的輪數會自動頒獎，也可以隨時按「頒獎」。</li></ol><div class="acts"><button class="go" data-v="ok">知道了！</button><button data-v="new">重新分組</button></div></div>`);
   if(await choose()==='new') setup(); else quiz.close(); };
 $('#teams').onclick=async e=>{ const b=e.target.closest('.pl'); if(!b||busy||quiz.isOpen) return; const p=players[+b.dataset.i];
   for(;;){ quiz.show(p.color,`<div class="band">${p.icon} ${esc(p.name)}</div><div class="bd"><div class="ans">⭐ ${p.score}</div>${p.seats.length?`<div class="how">組員座號：${p.seats.map(Number).join('、')}</div>`:''}<div class="acts"><button data-v="-5">−5</button><button class="hot" data-v="5">＋5</button><button class="go" data-v="0">完成</button></div></div>`);
     const v=+await choose(); if(!v) break; addScore(p,v); } quiz.close(); save(); };
+$('#edit').onclick=()=>{ if(!busy&&!quiz.isOpen) editor(()=>{ quiz.close(); startTurn(); }); };
 $('#roll').onclick=rollDice;
 $('#view').onclick=()=>{ view=(view+1)%3; $('#view').textContent='視角：'+VIEWS[view]; };
 addEventListener('keydown',e=>{ if(e.code==='Space'&&!quiz.isOpen&&!e.target.closest('button')) rollDice(); });
@@ -1139,7 +1229,7 @@ function frame(now){
   renderer.render(scene,camera);
 }
 setup(); refreshHUD(); requestAnimationFrame(frame);
-window.__game={Music,TUNES,playStep,get players(){return players},PLAY,CARDS,draw,tiles,quiz,showAwards,view:v=>view=v,get busy(){return busy}};
+window.__game={Music,cardOf,get mine(){return mine},get decks(){return decks},TUNES,playStep,get players(){return players},PLAY,CARDS,draw,tiles,quiz,showAwards,view:v=>view=v,get busy(){return busy}};
 </script>
 </body>
 </html>
